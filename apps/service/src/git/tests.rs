@@ -350,7 +350,15 @@ async fn status_reports_changes_conflicts_unborn_and_upstream() {
         .unwrap();
     assert_eq!(modified.worktree, GitFileState::Modified);
     assert_eq!(status.operation, None);
-    assert!(!status.filter_uncertain);
+    // The service honours the machine's own Git config, which may define filters (Git LFS does).
+    let machine_filters = StdCommand::new("git")
+        .current_dir(&project)
+        .args(["config", "--get-regexp", r"^filter\."])
+        .output()
+        .unwrap()
+        .status
+        .success();
+    assert_eq!(status.filter_uncertain, machine_filters);
 
     git(&project, &["reset", "-q", "--hard"]);
     git(&project, &["checkout", "-q", "-b", "other", "HEAD~1"]);

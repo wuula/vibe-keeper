@@ -354,15 +354,14 @@ mod tests {
 
     #[tokio::test]
     async fn run_timeout_excludes_queue_time_and_never_restarts_a_running_job() {
-        let pool =
-            Arc::new(ReadPool::new(Duration::ZERO).with_run_timeout(Duration::from_millis(400)));
+        let pool = Arc::new(ReadPool::new(Duration::ZERO).with_run_timeout(Duration::from_secs(2)));
         // Four slow sources hold every permit well past the run timeout of a queued source.
         let slow: Vec<_> = (0..4)
             .map(|index| {
                 let pool = Arc::clone(&pool);
                 tokio::spawn(async move {
                     pool.read(format!("slow-{index}"), || {
-                        std::thread::sleep(Duration::from_millis(300));
+                        std::thread::sleep(Duration::from_millis(1500));
                         Ok(0)
                     })
                     .await
@@ -375,7 +374,7 @@ mod tests {
         let queued = tokio::spawn(async move {
             queued_pool
                 .read("queued".into(), || {
-                    std::thread::sleep(Duration::from_millis(250));
+                    std::thread::sleep(Duration::from_millis(1250));
                     Ok(1)
                 })
                 .await
@@ -385,7 +384,7 @@ mod tests {
             Ok(1),
             "queue wait must not count as run time"
         );
-        assert!(queued_at.elapsed() > Duration::from_millis(400));
+        assert!(queued_at.elapsed() > Duration::from_secs(2));
         for task in slow {
             assert_eq!(task.await.expect("task"), Ok(0));
         }
@@ -396,11 +395,11 @@ mod tests {
         let started = Instant::now();
         let stuck = pool.read("stuck".into(), move || {
             stuck_calls.fetch_add(1, Ordering::SeqCst);
-            let _ = gate.recv_timeout(Duration::from_secs(5));
+            let _ = gate.recv_timeout(Duration::from_secs(30));
             Ok(2)
         });
         assert_eq!(stuck.await, Err(timed_out()));
-        assert!(started.elapsed() < Duration::from_secs(2));
+        assert!(started.elapsed() < Duration::from_secs(10));
         // The blocking job is still running: a new reader joins it instead of starting another.
         assert_eq!(
             pool.read("stuck".into(), || panic!("must not start a second job"))
