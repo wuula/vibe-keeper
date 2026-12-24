@@ -996,7 +996,7 @@ fn build_command(
     if !config.shell_first {
         let mut command = CommandBuilder::new(&config.executable);
         command.args(&config.arguments);
-        command.cwd(&config.working_directory);
+        command.cwd(vibe_platform::child_directory(&config.working_directory));
         remove_npm_launch_environment(&mut command);
         return Ok((command, None, None));
     }
@@ -1037,6 +1037,12 @@ fn build_command(
     let mut command = CommandBuilder::new(&plan.shell_executable);
     command.args(&plan.shell_arguments);
     command.cwd(&plan.working_directory);
+    if plan.defer_profile {
+        let path = command.get_env("PATH").map(std::ffi::OsStr::to_owned);
+        for (name, value) in vibe_platform::deferred_profile_environment(path.as_deref()) {
+            command.env(name, value);
+        }
+    }
     for (key, value) in &plan.environment {
         command.env(key, value);
     }

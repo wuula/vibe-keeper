@@ -81,6 +81,7 @@ mod codex_owner;
 mod codex_send;
 mod codex_stop;
 mod codex_trust;
+mod compaction;
 mod completion;
 mod conversation_close;
 mod conversation_status;
@@ -483,6 +484,7 @@ struct ServiceState {
     /// Written once per Service process; read without waiting on Home maintenance (ADR0381).
     claude_launch_settings: std::sync::OnceLock<PathBuf>,
     /// ADR0389: live pi sessions reported by the per-launch extension.
+    compactions: compaction::Jobs,
     pi_sessions: Mutex<pi_integration::PiRuntime>,
     pi_launch_extension: std::sync::OnceLock<PathBuf>,
     /// ADR0418: serializes global pi extension reads, refreshes, and toggles.
@@ -755,6 +757,7 @@ impl ServiceServer {
             claude_hook_endpoint: config.endpoint.as_str().to_owned(),
             claude_integration: AsyncMutex::new(claude_integration::IntegrationRuntime::default()),
             claude_launch_settings: std::sync::OnceLock::new(),
+            compactions: compaction::Jobs::default(),
             pi_sessions: Mutex::new(pi_integration::PiRuntime::default()),
             pi_launch_extension: std::sync::OnceLock::new(),
             pi_global_integration: AsyncMutex::new(()),

@@ -35,11 +35,12 @@ describe("vk-relay-1 browser cryptography", () => {
 });
 
 /** A computer that speaks vk-relay-1 through an in-memory socket (the relay is transparent). */
-async function fakeDesktop(options: { refuse?: string } = {}) {
+async function fakeDesktop(options: { refuse?: string; muteHandshake?: boolean } = {}) {
   const identity = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
   const identityRaw = new Uint8Array(await crypto.subtle.exportKey("raw", identity.publicKey));
   const requests: Array<Record<string, unknown>> = [];
   let tokenIssued = false;
+  const sockets: Array<{ muted: boolean; bufferedAmount: number; onclose: ((event: CloseEvent) => void) | null; closed: boolean }> = [];
   const open = () => {
     let cipher: SessionCipher | undefined;
     let chain: Promise<unknown> = Promise.resolve();
@@ -49,9 +50,13 @@ async function fakeDesktop(options: { refuse?: string } = {}) {
       onclose: null as ((event: CloseEvent) => void) | null,
       onerror: null as ((event: Event) => void) | null,
       closed: false,
+      /** Half-open: frames vanish in both directions and no close event arrives. */
+      muted: false,
+      bufferedAmount: 0,
       reply(frame: object) { queueMicrotask(() => socket.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent)); },
       close() { if (!socket.closed) { socket.closed = true; queueMicrotask(() => socket.onclose?.({} as CloseEvent)); } },
       send(data: string) {
+        if (socket.muted || options.muteHandshake) return;
         chain = chain.then(async () => {
           const frame = JSON.parse(data);
           if (frame.t === "hello") {
@@ -83,10 +88,11 @@ async function fakeDesktop(options: { refuse?: string } = {}) {
         });
       },
     };
+    sockets.push(socket);
     queueMicrotask(() => socket.onopen?.({} as Event));
     return socket;
   };
-  return { identityRaw, requests, open, tokenIssued: () => tokenIssued };
+  return { identityRaw, requests, open, sockets, options, tokenIssued: () => tokenIssued };
 }
 
 describe("RelayTransport", () => {
@@ -127,5 +133,95 @@ describe("RelayTransport", () => {
       expect(failure).toBeInstanceOf(RelayError);
       expect((failure as RelayError).code).toBe(code);
     }
+  });
+
+  describe("dead connections (ADR0576)", () => {
+    const timing = { connect: 200, silence: 60, probe: 60, resume: 30 };
+    const start = async (options: { muteHandshake?: boolean } = {}) => {
+      const desktop = await fakeDesktop(options);
+      return { desktop, transport: new RelayTransport(desktop.identityRaw, new MemoryRelayStore(), "wss://relay.test/v1/relay/client", desktop.open, timing) };
+    };
+    const code = (work: Promise<unknown>) => work.then(() => "resolved", (reason) => reason instanceof RelayError ? reason.code : reason);
+
+    it("gives up a handshake the computer never answers, then dials again", async () => {
+      const { desktop, transport } = await start({ muteHandshake: true });
+      expect(await code(transport.request("GET", "/v1/status"))).toBe("relay_closed");
+      desktop.options.muteHandshake = false;
+      expect((await transport.request("GET", "/v1/status")).status).toBe(401);
+      expect(desktop.sockets).toHaveLength(2);
+    });
+
+    it("lets a caller give up while the connection is still being made", async () => {
+      const { transport } = await start({ muteHandshake: true });
+      const controller = new AbortController();
+      const waiting = transport.request("GET", "/v1/status", undefined, undefined, controller.signal);
+      controller.abort(new Error("gave up"));
+      await expect(waiting).rejects.toThrow("gave up");
+    });
+
+    it("replaces a silent connection without resending the unanswered request", async () => {
+      const { desktop, transport } = await start();
+      await transport.request("GET", "/v1/status");
+      desktop.sockets[0].muted = true;
+      expect(await code(transport.request("POST", "/v1/sessions/a/messages", "{}"))).toBe("relay_closed");
+      expect(desktop.sockets[0].closed).toBe(true);
+      expect((await transport.request("GET", "/v1/status")).status).toBe(401);
+      expect(desktop.sockets).toHaveLength(2);
+      expect(desktop.requests.some((request) => request.m === "POST")).toBe(false);
+    });
+
+    it("keeps a live connection while one answer is slow", async () => {
+      const { desktop, transport } = await start();
+      const controller = new AbortController();
+      const slow = transport.request("GET", "/v1/slow", undefined, undefined, controller.signal);
+      const outcome = code(slow);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(desktop.sockets).toHaveLength(1);
+      expect(desktop.sockets[0].closed).toBe(false);
+      controller.abort("done");
+      expect(await outcome).toBe("done");
+    });
+
+    it("checks the connection when the page returns to the foreground", async () => {
+      const { desktop, transport } = await start();
+      await transport.request("GET", "/v1/status");
+      transport.checkAlive();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(desktop.sockets[0].closed).toBe(false);
+      desktop.sockets[0].muted = true;
+      transport.checkAlive();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(desktop.sockets[0].closed).toBe(true);
+      expect((await transport.request("GET", "/v1/status")).status).toBe(401);
+    });
+
+    it("waits for an upload that is still leaving the phone", async () => {
+      const { desktop, transport } = await start();
+      await transport.request("GET", "/v1/status");
+      const socket = desktop.sockets[0];
+      socket.muted = true;
+      socket.bufferedAmount = 1_000_000;
+      const draining = setInterval(() => { socket.bufferedAmount = Math.max(1, socket.bufferedAmount - 50_000); }, 10);
+      const outcome = code(transport.request("POST", "/v1/sessions/a/image-messages", "{}"));
+      await new Promise((resolve) => setTimeout(resolve, 170));
+      expect(socket.closed).toBe(false);
+      clearInterval(draining);
+      expect(await outcome).toBe("relay_closed");
+    });
+
+    it("ignores a late close of a replaced connection", async () => {
+      const { desktop, transport } = await start();
+      await transport.request("GET", "/v1/status");
+      const late = desktop.sockets[0].onclose;
+      transport.close();
+      const controller = new AbortController();
+      await transport.request("GET", "/v1/status");
+      const slow = code(transport.request("GET", "/v1/slow", undefined, undefined, controller.signal));
+      late?.({} as CloseEvent);
+      expect((await transport.request("GET", "/v1/status")).status).toBe(401);
+      expect(desktop.sockets).toHaveLength(2);
+      controller.abort("done");
+      expect(await slow).toBe("done");
+    });
   });
 });

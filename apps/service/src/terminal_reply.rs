@@ -2,7 +2,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use vibe_protocol::{
-    ApiError, ConversationHistory, ConversationReadResult, ConversationRole,
+    ApiError, ConversationHistory, ConversationMessage, ConversationReadResult, ConversationRole,
     ConversationRuntimeStatus, ConversationSummary, ConversationTerminalReplyRequest,
     ConversationTerminalReplyResult, ConversationTerminalStatus, TerminalReplyReason, ToolKind,
     ToolSessionId,
@@ -194,8 +194,14 @@ impl ServiceState {
         }
         let evidence = if tool == ToolKind::Pi {
             // ADR0396: only the live pi session whose current turn is the requested one.
-            self.pi_terminal_history(&request.session_id, &request.terminal_turn_id)
-                .await?
+            let turn = request.terminal_turn_id.clone();
+            let expected = receipt.assistant_message_id.clone();
+            self.pi_terminal_history(
+                &request.session_id,
+                &request.terminal_turn_id,
+                move |history| final_reply(tool, history, &turn, expected.as_deref()).is_ok(),
+            )
+            .await?
         } else if tool == ToolKind::Antigravity {
             // ADR0401: the same rule for a live agy conversation.
             self.agy_terminal_history(&request.session_id, &request.terminal_turn_id)
@@ -208,42 +214,31 @@ impl ServiceState {
                 return Ok(rejected(TerminalReplyReason::ReaderUnavailable));
             };
             let session_id = request.session_id.clone();
-            tokio::task::spawn_blocking(move || read_terminal_history(&runtime, &session_id, tool))
-                .await
-                .unwrap_or_else(|_| Err(internal_error()))?
+            let turn = request.terminal_turn_id.clone();
+            let expected = receipt.assistant_message_id.clone();
+            tokio::task::spawn_blocking(move || {
+                read_terminal_history(&runtime, &session_id, tool, |history| {
+                    final_reply(tool, history, &turn, expected.as_deref()).is_ok()
+                })
+            })
+            .await
+            .unwrap_or_else(|_| Err(internal_error()))?
         };
         let Some((history, record_too_large)) = evidence else {
             return Ok(rejected(TerminalReplyReason::SourceUnavailable));
         };
-        let message = match tool {
-            ToolKind::Codex => history.messages.iter().rev().find(|message| {
-                message.role == ConversationRole::Assistant
-                    && message.native_turn_id.as_deref() == Some(request.terminal_turn_id.as_str())
-            }),
-            ToolKind::Claude | ToolKind::Pi | ToolKind::Antigravity => history
-                .messages
-                .iter()
-                .rev()
-                .find(|message| message.role == ConversationRole::Assistant),
-        };
-        let Some(message) = message else {
-            return Ok(rejected(if record_too_large {
-                TerminalReplyReason::RecordTooLarge
-            } else {
-                TerminalReplyReason::TranscriptPending
-            }));
-        };
-        if matches!(
+        let message = match final_reply(
             tool,
-            ToolKind::Claude | ToolKind::Pi | ToolKind::Antigravity
-        ) && receipt
-            .assistant_message_id
-            .as_deref()
-            .is_some_and(|expected| expected != message.id)
-        {
-            // The boundary this receipt proved is gone; a newer assistant must not be substituted.
-            return Ok(rejected(TerminalReplyReason::IdentityMismatch));
-        }
+            &history,
+            &request.terminal_turn_id,
+            receipt.assistant_message_id.as_deref(),
+        ) {
+            Ok(message) => message,
+            Err(TerminalReplyReason::TranscriptPending) if record_too_large => {
+                return Ok(rejected(TerminalReplyReason::RecordTooLarge));
+            }
+            Err(reason) => return Ok(rejected(reason)),
+        };
         let confirmed = message.clone();
         if receipt.assistant_message_id.as_deref() != Some(confirmed.id.as_str()) {
             self.record_terminal_reply(
@@ -280,17 +275,66 @@ impl ServiceState {
     }
 }
 
+/// Selects the final assistant message of the observed terminal turn.
+///
+/// Codex records carry their turn. The other tools only have message order: a receipt may have
+/// been taken while the reply was still being written, so assistant messages that directly
+/// follow the recorded one belong to the same turn, while a user message ends it (ADR0574).
+fn final_reply<'a>(
+    tool: ToolKind,
+    history: &'a ConversationHistory,
+    turn: &str,
+    expected: Option<&str>,
+) -> Result<&'a ConversationMessage, TerminalReplyReason> {
+    let messages = &history.messages;
+    let assistant = |message: &&ConversationMessage| message.role == ConversationRole::Assistant;
+    if tool == ToolKind::Codex {
+        return messages
+            .iter()
+            .rev()
+            .filter(assistant)
+            .find(|message| message.native_turn_id.as_deref() == Some(turn))
+            .ok_or(TerminalReplyReason::TranscriptPending);
+    }
+    let Some(expected) = expected else {
+        return messages
+            .iter()
+            .rev()
+            .find(assistant)
+            .ok_or(TerminalReplyReason::TranscriptPending);
+    };
+    // The boundary this receipt proved is gone; another assistant must not be substituted.
+    let recorded = messages
+        .iter()
+        .position(|message| message.id == expected)
+        .ok_or(TerminalReplyReason::IdentityMismatch)?;
+    messages[recorded..]
+        .iter()
+        .take_while(assistant)
+        .last()
+        .ok_or(TerminalReplyReason::IdentityMismatch)
+}
+
 /// Re-reads the requested session's bounded history without opening the native app-server.
+///
+/// The newest records normally hold the final reply. Only when `found` rejects them is the full
+/// window parsed, which takes about a second for long sessions (ADR0574).
 fn read_terminal_history(
     runtime: &super::ToolRuntimeConfig,
     session_id: &ToolSessionId,
     tool: ToolKind,
+    found: impl Fn(&ConversationHistory) -> bool,
 ) -> Result<Option<(ConversationHistory, bool)>, ApiError> {
     match tool {
         ToolKind::Codex => {
-            let session = codex_adapter(runtime)?
-                .read_session(session_id)
-                .map_err(codex_api_error)?;
+            let adapter = codex_adapter(runtime)?;
+            if let Ok(Some(session)) = adapter.read_recent_session(session_id)
+                && let Some(history) = session.history
+                && found(&history)
+            {
+                return Ok(Some((history, session.record_too_large)));
+            }
+            let session = adapter.read_session(session_id).map_err(codex_api_error)?;
             Ok(session.and_then(|session| {
                 session
                     .history
@@ -298,9 +342,14 @@ fn read_terminal_history(
             }))
         }
         ToolKind::Claude => {
-            let session = claude_adapter(runtime)?
-                .read_session(session_id)
-                .map_err(claude_api_error)?;
+            let adapter = claude_adapter(runtime)?;
+            if let Ok(Some(session)) = adapter.read_recent_session(session_id)
+                && let Some(history) = session.history
+                && found(&history)
+            {
+                return Ok(Some((history, session.record_too_large)));
+            }
+            let session = adapter.read_session(session_id).map_err(claude_api_error)?;
             Ok(session.and_then(|session| {
                 session
                     .history
@@ -342,7 +391,6 @@ pub(super) fn confirmed_message_id(result: &ConversationReadResult) -> Option<St
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vibe_protocol::ConversationMessage;
 
     fn session(tool: &str, native: &str) -> ToolSessionId {
         ToolSessionId::parse(format!("{tool}:0123456789ab:{native}")).expect("session id")
@@ -417,29 +465,88 @@ mod tests {
         assert_eq!(receipt.status, ConversationTerminalStatus::Failed);
     }
 
+    fn history(messages: &[(&str, ConversationRole)]) -> ConversationHistory {
+        ConversationHistory {
+            messages: messages
+                .iter()
+                .map(|(id, role)| ConversationMessage {
+                    role: *role,
+                    ..message(id, None)
+                })
+                .collect(),
+            ..ConversationHistory::default()
+        }
+    }
+
     #[test]
-    fn claude_reply_never_substitutes_a_newer_assistant_identity() {
-        let mut registry = TerminalReplyRegistry::default();
-        let id = session("claude", NATIVE);
-        registry.record(
-            &id,
-            ToolKind::Claude,
-            "hook-1",
-            ConversationTerminalStatus::Completed,
-            Some("message-1".into()),
-            1,
-        );
-        let (_, receipt) = registry.lookup(&id, "hook-1").expect("receipt");
-        assert_eq!(receipt.assistant_message_id.as_deref(), Some("message-1"));
-        // The extraction rule still finds the newest assistant, but the read path rejects it
-        // because the receipt proved a different identity.
-        let mut history = ConversationHistory::default();
-        history.messages.push(message("message-2", None));
-        let found = history.messages.last().expect("assistant");
-        assert_ne!(
-            receipt.assistant_message_id.as_deref(),
-            Some(found.id.as_str())
-        );
+    fn a_receipt_taken_mid_reply_advances_only_within_the_same_turn() {
+        use ConversationRole::{Assistant, User};
+        let history = history(&[
+            ("question", User),
+            ("progress", Assistant),
+            ("final", Assistant),
+            ("next-question", User),
+            ("next-answer", Assistant),
+        ]);
+        let reply = |expected| {
+            final_reply(ToolKind::Claude, &history, "hook-1", expected)
+                .map(|message| message.id.as_str())
+        };
+        assert_eq!(reply(Some("progress")), Ok("final"));
+        assert_eq!(reply(Some("final")), Ok("final"));
+        assert_eq!(reply(Some("next-answer")), Ok("next-answer"));
+        assert_eq!(reply(None), Ok("next-answer"));
+        // A boundary that is gone, or never was an assistant, is not replaced by another reply.
+        for expected in ["gone", "question"] {
+            assert_eq!(
+                reply(Some(expected)),
+                Err(TerminalReplyReason::IdentityMismatch)
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_long_session_reply_comes_from_the_newest_records_and_falls_back_to_the_full_read() {
+        use std::{fmt::Write as _, os::unix::fs::PermissionsExt as _};
+        let directory = tempfile::tempdir().expect("temp");
+        let home = directory.path().join("claude-home");
+        let project = home.join("projects/project");
+        std::fs::create_dir_all(&project).expect("project");
+        let executable = directory.path().join("claude");
+        std::fs::write(&executable, "#!/bin/sh\necho '2.1.331 (Claude Code)'\n")
+            .expect("executable");
+        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700))
+            .expect("mode");
+        let runtime = super::super::ToolRuntimeConfig {
+            executable,
+            home: home.clone(),
+        };
+        let digest = vibe_integrations::session_home_digest(&home.canonicalize().expect("home"));
+        let id = ToolSessionId::parse(format!("claude:{digest}:{NATIVE}")).expect("id");
+        let reply = |text: &str| serde_json::json!({"type":"assistant","sessionId":NATIVE,"cwd":"/tmp","message":{"content":[{"type":"text","text":text}]}});
+        let mut source = format!("{}\n", reply("early"));
+        for _ in 0..8 {
+            let padding = serde_json::json!({"type":"padding","data":"x".repeat(512 * 1024)});
+            writeln!(source, "{padding}").expect("padding");
+        }
+        writeln!(source, "{}", reply("final")).expect("final");
+        std::fs::write(project.join(format!("{NATIVE}.jsonl")), source).expect("transcript");
+
+        let read = |found: &dyn Fn(&ConversationHistory) -> bool| {
+            read_terminal_history(&runtime, &id, ToolKind::Claude, found)
+                .expect("read")
+                .expect("history")
+                .0
+        };
+        let recent = read(&|_| true);
+        assert!(recent.truncated);
+        let full = read(&|_| false);
+        assert!(!full.truncated);
+        assert_eq!(full.messages.len(), 2);
+        // Both reads name the same reply, so a receipt from one is valid for the other.
+        assert_eq!(recent.messages.last(), full.messages.last());
+        assert_eq!(full.messages[1].text, "final");
     }
 
     #[test]

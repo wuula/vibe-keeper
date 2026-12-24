@@ -22,8 +22,41 @@ impl Drop for Snapshot {
     }
 }
 
-#[allow(unsafe_code)]
+/// One row of the process snapshot.
+pub(super) struct ProcessRow {
+    pub(super) parent: u32,
+    /// Executable file name, lower case.
+    pub(super) name: String,
+}
+
 pub(super) fn parents() -> Result<HashMap<u32, u32>, PlatformError> {
+    Ok(processes()?
+        .into_iter()
+        .map(|(process_id, row)| (process_id, row.parent))
+        .collect())
+}
+
+/// The nearest live ancestor of `child` that is not a `cmd.exe` (ADR0575).
+pub(super) fn hook_host(child: u32) -> Option<u32> {
+    let rows = processes().ok()?;
+    let mut current = query_process_identity(child).ok()?;
+    for _ in 0..4 {
+        let parent = rows.get(&current.process_id)?.parent;
+        let identity = query_process_identity(parent).ok()?;
+        // A parent PID reused after this child started is somebody else.
+        if parent == current.process_id || identity.started_at > current.started_at {
+            return None;
+        }
+        if rows.get(&parent)?.name != "cmd.exe" {
+            return Some(parent);
+        }
+        current = identity;
+    }
+    None
+}
+
+#[allow(unsafe_code)]
+pub(super) fn processes() -> Result<HashMap<u32, ProcessRow>, PlatformError> {
     // SAFETY: process-only snapshot, no caller buffers or remote process mutation.
     let handle = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if handle == INVALID_HANDLE_VALUE {
@@ -41,7 +74,13 @@ pub(super) fn parents() -> Result<HashMap<u32, u32>, PlatformError> {
     while available != 0 {
         if result.len() >= 65_536
             || result
-                .insert(entry.th32ProcessID, entry.th32ParentProcessID)
+                .insert(
+                    entry.th32ProcessID,
+                    ProcessRow {
+                        parent: entry.th32ParentProcessID,
+                        name: file_name(&entry.szExeFile),
+                    },
+                )
                 .is_some()
         {
             return Err(PlatformError::unavailable(
@@ -56,6 +95,14 @@ pub(super) fn parents() -> Result<HashMap<u32, u32>, PlatformError> {
         return Err(PlatformError::unavailable("read process ancestry snapshot"));
     }
     Ok(result)
+}
+
+fn file_name(units: &[u16]) -> String {
+    let end = units
+        .iter()
+        .position(|unit| *unit == 0)
+        .unwrap_or(units.len());
+    String::from_utf16_lossy(&units[..end]).to_ascii_lowercase()
 }
 
 pub(super) fn is_descendant(

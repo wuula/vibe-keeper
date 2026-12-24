@@ -262,6 +262,32 @@ pub struct RemoteSessionGuardResult {
     pub enabled: bool,
 }
 
+/// Body of `POST /v1/sessions/{session_id}/compact` (ADR0577).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteSessionCompactRequest {
+    pub operation_id: OperationId,
+}
+
+/// Progress of one requested context compaction (ADR0577).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RemoteCompactState {
+    Running,
+    Completed,
+    /// The tool confirmed that nothing was compacted.
+    Failed,
+    /// The result cannot be confirmed; never requested again automatically.
+    Unknown,
+}
+
+/// Response of `POST /v1/sessions/{session_id}/compact` and of
+/// `GET /v1/sessions/{session_id}/compact/{operation_id}` (ADR0577).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RemoteSessionCompactResult {
+    pub state: RemoteCompactState,
+}
+
 /// Body of `POST /v1/sessions/{session_id}/close` (ADR0554).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

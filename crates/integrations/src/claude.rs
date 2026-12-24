@@ -493,7 +493,7 @@ impl ClaudeAdapter {
                     {
                         cache.file_parses += 1;
                     }
-                    match parse_session(&file, &digest, None) {
+                    match parse_session(&file, &digest, None, 256 * 1024) {
                         Ok(session) => {
                             cache
                                 .files
@@ -533,6 +533,21 @@ impl ClaudeAdapter {
     ) -> Result<Option<ClaudeSessionSummary>, ClaudeError> {
         Ok(self
             .discover_matching(DiscoveryScope::History(id))?
+            .into_iter()
+            .find(|session| &session.id == id))
+    }
+
+    /// Like [`Self::read_session`], but only scans the newest records (ADR0574). Message identities
+    /// equal those of the full read; a caller that needs older records must fall back to it.
+    ///
+    /// # Errors
+    /// Same as [`Self::read_session`].
+    pub fn read_recent_session(
+        &self,
+        id: &ToolSessionId,
+    ) -> Result<Option<ClaudeSessionSummary>, ClaudeError> {
+        Ok(self
+            .discover_matching(DiscoveryScope::Recent(id))?
             .into_iter()
             .find(|session| &session.id == id))
     }
@@ -667,7 +682,7 @@ impl ClaudeAdapter {
         scope: DiscoveryScope<'_>,
     ) -> Result<Vec<ClaudeSessionSummary>, ClaudeError> {
         let history_id = match scope {
-            DiscoveryScope::History(id) => Some(id),
+            DiscoveryScope::History(id) | DiscoveryScope::Recent(id) => Some(id),
             DiscoveryScope::All | DiscoveryScope::Active(_) => None,
         };
         let root = self.home.join("projects");
@@ -690,7 +705,7 @@ impl ClaudeAdapter {
             if !scope.selects(&file) {
                 continue;
             }
-            let session = match parse_session(&file, &digest, history_id) {
+            let session = match parse_session(&file, &digest, history_id, scope.budget()) {
                 Ok(session) => session,
                 Err(
                     ClaudeError::InvalidSession
@@ -1636,16 +1651,27 @@ enum DiscoveryScope<'a> {
     All,
     /// Only the file that carries the requested history identity.
     History(&'a ToolSessionId),
+    /// The same file, limited to its newest records.
+    Recent(&'a ToolSessionId),
     /// Only files whose native ID a live tool identity already confirmed.
     Active(&'a HashSet<Uuid>),
 }
 
 impl DiscoveryScope<'_> {
+    /// Bytes read from each selected record file.
+    const fn budget(self) -> u64 {
+        match self {
+            Self::History(_) => 16 * 1024 * 1024,
+            Self::Recent(_) => crate::jsonl::RECENT_BUDGET,
+            Self::All | Self::Active(_) => 256 * 1024,
+        }
+    }
+
     /// Returns whether a file name can hold a session inside this scope.
     fn selects(self, file: &Path) -> bool {
         match self {
             Self::All => true,
-            Self::History(id) => {
+            Self::History(id) | Self::Recent(id) => {
                 let native = id.as_str().rsplit(':').next().unwrap_or_default();
                 file.file_name()
                     .and_then(|name| name.to_str())
@@ -1668,17 +1694,10 @@ fn parse_session(
     path: &Path,
     digest: &str,
     history_id: Option<&ToolSessionId>,
+    budget: u64,
 ) -> Result<ClaudeSessionSummary, ClaudeError> {
     let native_id = native_id_from_file(path).ok_or(ClaudeError::InvalidSession)?;
-    let window = crate::jsonl::window(
-        path,
-        if history_id.is_some() {
-            16 * 1024 * 1024
-        } else {
-            256 * 1024
-        },
-    )
-    .map_err(|_| ClaudeError::ReadState)?;
+    let window = crate::jsonl::window(path, budget).map_err(|_| ClaudeError::ReadState)?;
     let mut reader = BufReader::new(window.bytes.as_slice());
     let mut line = Vec::new();
     let mut working_directory = None;
@@ -2503,7 +2522,7 @@ mod tests {
             source.push('\n');
         }
         fs::write(&path, source).expect("fixture");
-        let read = parse_session(&path, "012345abcdef", Some(&id)).expect("read");
+        let read = parse_session(&path, "012345abcdef", Some(&id), 16 * 1024 * 1024).expect("read");
         let history = read.history.expect("history");
         assert!(!history.truncated);
         assert_eq!(history.messages.len(), 2);

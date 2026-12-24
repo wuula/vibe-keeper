@@ -30,10 +30,11 @@ pub async fn foreground_tools(
         }
         Ok(tools)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     {
-        // Windows consoles expose no foreground process group; callers keep the launch tool.
-        Ok(vec![None; shells.len()])
+        // Windows consoles expose no foreground process group. A tool running below an idle
+        // prompt is rare, so the nearest tool under the shell is what the user sees (ADR0575).
+        crate::windows::tools_below(shells).await
     }
 }
 

@@ -1814,6 +1814,7 @@ impl ServiceState {
         ]
         .into_iter()
         .flatten()
+        .map(|path| vibe_platform::agy_hooks_launch_path(&path))
         .collect()
     }
 
@@ -1916,7 +1917,9 @@ impl ServiceState {
         let hooks = tokio::task::spawn_blocking(move || {
             candidates.into_iter().find_map(|candidate| {
                 vibe_integrations::write_agy_launch_hooks(&candidate, &document).ok()?;
-                Some(candidate.canonicalize().unwrap_or(candidate))
+                Some(vibe_platform::agy_hooks_launch_path(
+                    &candidate.canonicalize().unwrap_or(candidate),
+                ))
             })
         })
         .await
@@ -1975,7 +1978,7 @@ impl ServiceState {
     }
 
     /// Prepends `--add-dir <private Hook directory>` to a Vibe-started agy. Without a helper,
-    /// on Windows, or when no candidate sorts after the launch directory, agy starts unchanged.
+    /// or when no candidate sorts after the launch directory, agy starts unchanged.
     pub(super) async fn inject_agy_launch_hooks(
         &self,
         launch: &mut vibe_platform::NativeSessionLaunch,

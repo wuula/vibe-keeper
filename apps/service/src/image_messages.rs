@@ -18,6 +18,7 @@ impl ServiceState {
             .map_err(|_| super::invalid_request("invalid raster image or image limit"))?;
         let operation = self.session_operation(&session);
         let _operation = operation.lock().await;
+        self.refuse_while_compacting(&session)?;
         let fingerprint = serde_json::json!({"kind":"image_message_v1","session_id":session,"operation_id":message.operation_id,"text":message.text,
             "image_sha256":message.images.iter().map(|s|format!("{:x}",Sha256::digest(s.as_bytes()))).collect::<Vec<_>>()});
         if let Some(receipt) = self.begin_or_replay_owned(

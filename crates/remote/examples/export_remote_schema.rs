@@ -47,6 +47,8 @@ struct RemoteV1 {
     session_switch_result: vibe_protocol::ConversationLaunchStatus,
     session_guard_request: vibe_remote::RemoteSessionGuardRequest,
     session_guard_result: vibe_remote::RemoteSessionGuardResult,
+    session_compact_request: vibe_remote::RemoteSessionCompactRequest,
+    session_compact_result: vibe_remote::RemoteSessionCompactResult,
     session_close_request: vibe_remote::RemoteSessionCloseRequest,
     session_close_result: vibe_remote::RemoteSessionCloseResult,
     file_view: vibe_remote::RemoteFileView,

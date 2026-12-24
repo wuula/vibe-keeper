@@ -1,6 +1,11 @@
 //! Narrow Restart Manager boundary for exact Windows lock-file owner discovery.
 
-use std::{collections::HashMap, os::windows::ffi::OsStrExt, path::Path, ptr};
+use std::{
+    collections::{HashMap, HashSet},
+    os::windows::{ffi::OsStrExt, fs::MetadataExt},
+    path::{Path, PathBuf},
+    ptr,
+};
 
 use windows_sys::Win32::{
     Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS, FILETIME},
@@ -15,6 +20,59 @@ use crate::{PlatformError, ProcessIdentity};
 const MAX_LOCK_FILES: usize = 1_024;
 const MAX_LOCK_OWNERS: u32 = 1_024;
 const MAX_LIST_ATTEMPTS: usize = 3;
+
+/// More files than this in one child count as open instead of costing a longer walk.
+const MAX_OPEN_FILES: usize = 20_000;
+const OPEN_FILE_BATCH: usize = 1_000;
+
+/// Direct children of `root` that hold a file some process has open (ADR0575). A child that
+/// cannot be answered for is reported open, so cleanup leaves it alone.
+pub(crate) fn open_paths_under(root: &Path) -> Result<HashSet<PathBuf>, PlatformError> {
+    let unavailable = |_| PlatformError::unavailable("open files cannot be inspected");
+    let mut open = HashSet::new();
+    for entry in std::fs::read_dir(root).map_err(unavailable)? {
+        let path = entry.map_err(unavailable)?.path();
+        if !child_is_closed(&path).unwrap_or(false) {
+            open.insert(path);
+        }
+    }
+    Ok(open)
+}
+
+fn child_is_closed(child: &Path) -> Option<bool> {
+    const REPARSE_POINT: u32 = 0x400;
+    let mut files = Vec::new();
+    let mut pending = vec![child.to_path_buf()];
+    while let Some(path) = pending.pop() {
+        let metadata = std::fs::symlink_metadata(&path).ok()?;
+        if metadata.file_attributes() & REPARSE_POINT != 0 {
+            continue;
+        }
+        if metadata.is_dir() {
+            for entry in std::fs::read_dir(&path).ok()? {
+                pending.push(entry.ok()?.path());
+            }
+        } else {
+            let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+            wide.push(0);
+            files.push(wide);
+        }
+        if files.len() + pending.len() > MAX_OPEN_FILES {
+            return None;
+        }
+    }
+    for batch in files.chunks(OPEN_FILE_BATCH) {
+        let session = start_session().ok()?;
+        let names: Vec<*const u16> = batch.iter().map(Vec::as_ptr).collect();
+        if unsafe_register_resource(session.0, &names) != ERROR_SUCCESS {
+            return None;
+        }
+        if !query_session(session.0).ok()?.is_empty() {
+            return Some(false);
+        }
+    }
+    Some(true)
+}
 
 struct RestartManagerSession(u32);
 
@@ -212,6 +270,20 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
+
+    #[test]
+    fn open_paths_name_only_children_holding_an_open_file() {
+        let root = tempdir().expect("root");
+        for name in ["busy/nested", "idle"] {
+            std::fs::create_dir_all(root.path().join(name)).expect("child");
+        }
+        std::fs::write(root.path().join("idle/file"), b"x").expect("idle file");
+        let held = std::fs::File::create(root.path().join("busy/nested/held")).expect("held");
+        let busy = HashSet::from([root.path().join("busy")]);
+        assert_eq!(open_paths_under(root.path()).expect("scan"), busy);
+        drop(held);
+        assert!(open_paths_under(root.path()).expect("scan").is_empty());
+    }
 
     #[test]
     fn restart_manager_reports_only_the_live_exact_lock_owner() {

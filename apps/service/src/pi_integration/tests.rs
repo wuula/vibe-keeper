@@ -1160,3 +1160,120 @@ async fn pi_presence_lock_discovers_session_immediately_before_any_event_or_poll
     holder.kill().unwrap();
     holder.wait().unwrap();
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn adr0577_compaction_runs_once_blocks_sending_and_ends_with_the_native_record() {
+    use vibe_remote::RemoteCompactState as State;
+    let f = fixture().await;
+    let state = &f.server.state;
+    let device = Uuid::new_v4();
+    vibe_storage::DeviceRepository::new(&state.database.lock().unwrap())
+        .pair(&vibe_storage::NewPairedDevice {
+            device_id: device,
+            display_name: "compact phone".into(),
+            credential_digest: vibe_storage::CredentialDigest::new([45; 32]),
+            paired_at_ms: 1,
+            expires_at_ms: None,
+        })
+        .unwrap();
+    state
+        .pi_hook_event(event(&f, "session_start", 1, None))
+        .await
+        .unwrap();
+    std::fs::write(
+        &f.file,
+        format!(
+            "{}\n{}\n",
+            serde_json::json!({"type":"session","version":3,"id":ID,"timestamp":"2026-11-20T00:00:00.000Z","cwd":"/work"}),
+            serde_json::json!({"type":"message","id":"a1","parentId":null,"timestamp":"2026-11-20T00:00:01.000Z","message":{"role":"user","content":"hello"}}),
+        ),
+    )
+    .unwrap();
+    let session = row(&f).await.unwrap().session_id;
+    let operation = vibe_protocol::OperationId::new;
+    // No control helper: refused before anything is queued.
+    assert_eq!(
+        state
+            .compact_conversation(session.clone(), operation(), device)
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::CapabilityUnavailable
+    );
+    poll(&f, f.hook).await.unwrap();
+    // An unknown device never reaches the tool.
+    assert_eq!(
+        state
+            .compact_conversation(session.clone(), operation(), Uuid::new_v4())
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::Unauthorized
+    );
+    let answer = async |outcome: &str| {
+        let command = next_command(&f).await;
+        assert_eq!(command["kind"], "compact");
+        assert!(command.get("text").is_none());
+        ack(&f, f.hook, &command["id"], outcome).await.unwrap();
+    };
+    let (refused, ()) = tokio::join!(
+        state.compact_conversation(session.clone(), operation(), device),
+        answer("refused")
+    );
+    assert_eq!(refused.unwrap().state, State::Failed);
+
+    let id = operation();
+    let (started, ()) = tokio::join!(
+        state.compact_conversation(session.clone(), id, device),
+        answer("done")
+    );
+    assert_eq!(started.unwrap().state, State::Running);
+    // Repeating the request only reads its progress; another one and sending are refused.
+    let replay = state.compact_conversation(session.clone(), id, device);
+    assert_eq!(replay.await.unwrap().state, State::Running);
+    assert_eq!(
+        state
+            .compact_conversation(session.clone(), operation(), device)
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::StaleTarget
+    );
+    let send = vibe_protocol::ConversationSendRequest {
+        session_id: session.clone(),
+        operation_id: operation(),
+        text: "too early".into(),
+    };
+    assert_eq!(
+        state.send_conversation(send).await.unwrap_err().code,
+        ErrorCode::StaleTarget
+    );
+    assert_eq!(
+        state
+            .compact_status(&session, id, Uuid::new_v4())
+            .unwrap()
+            .state,
+        State::Unknown
+    );
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&f.file)
+        .unwrap();
+    std::io::Write::write_all(
+        &mut file,
+        b"{\"type\":\"compaction\",\"id\":\"c1\",\"parentId\":\"a1\",\"summary\":\"PRIVATE\"}\n",
+    )
+    .unwrap();
+    for _ in 0..60 {
+        if state.compact_status(&session, id, device).unwrap().state != State::Running {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(
+        state.compact_status(&session, id, device).unwrap().state,
+        State::Completed
+    );
+    assert!(state.refuse_while_compacting(&session).is_ok());
+}

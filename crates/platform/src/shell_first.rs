@@ -370,7 +370,8 @@ pub fn build_bootstrap_launch_plan(
 ) -> Result<BootstrapLaunchPlan, PlatformError> {
     path_text(&spec.shell, "shell executable")?;
     let helper = path_text(&spec.helper_executable, "bootstrap helper")?;
-    let working_directory = path_text(&spec.working_directory, "working directory")?;
+    let directory = child_directory(&spec.working_directory);
+    let working_directory = path_text(&directory, "working directory")?;
     for argument in &spec.helper_arguments {
         validate_text(argument, "bootstrap helper argument")?;
     }
@@ -420,7 +421,7 @@ pub fn build_bootstrap_launch_plan(
     Ok(BootstrapLaunchPlan {
         shell_executable: spec.shell.clone(),
         shell_arguments,
-        working_directory: spec.working_directory.clone(),
+        working_directory: directory,
         environment,
         kind,
         startup_script,
@@ -579,6 +580,91 @@ fn posix_agy_function() -> String {
     )
 }
 
+/// `PowerShell` counterpart of [`posix_agy_function`] (ADR0575). The user's own `agy` alias or
+/// function is kept and still runs; one that calls `agy` itself reaches the executable.
+fn powershell_agy_function() -> String {
+    let quoted = |list: &str| {
+        list.split('|')
+            .filter(|name| !name.ends_with('*'))
+            .map(|name| format!("'{name}'"))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let (management, passthrough) = (
+        quoted(AGY_MANAGEMENT_COMMANDS),
+        quoted(AGY_PASSTHROUGH_ARGUMENTS),
+    );
+    format!(
+        "$vibeOwn = Get-Command -Name agy -CommandType Alias,Function -ErrorAction SilentlyContinue | Select-Object -First 1\n\
+         $global:__vibeUserAgy = if (-not $vibeOwn) {{ $null }} elseif ($vibeOwn.CommandType -eq 'Alias') {{ $vibeOwn.Definition }} else {{ $vibeOwn.ScriptBlock }}\n\
+         Remove-Item -LiteralPath Alias:agy -Force -ErrorAction SilentlyContinue\n\
+         function global:agy {{\n\
+         $vibeTarget = $global:__vibeUserAgy\n\
+         if (-not $vibeTarget -or $global:__vibeAgyNested) {{ $vibeTarget = Get-Command -Name agy -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 }}\n\
+         if (-not $vibeTarget -and $env:{AGY_EXECUTABLE_ENV} -and (Test-Path -LiteralPath $env:{AGY_EXECUTABLE_ENV} -PathType Leaf)) {{ $vibeTarget = $env:{AGY_EXECUTABLE_ENV} }}\n\
+         if (-not $vibeTarget) {{ Write-Error 'agy: command not found'; return }}\n\
+         $vibeHooks = $env:{AGY_LAUNCH_HOOKS_DIR_ENV}\n\
+         $vibeInject = $vibeHooks -and -not $global:__vibeAgyNested -and (Test-Path -LiteralPath (Join-Path $vibeHooks '.agents\\hooks.json')) -and -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected -and ([string]::CompareOrdinal($vibeHooks, (Get-Location -PSProvider FileSystem).ProviderPath) -gt 0)\n\
+         if ($vibeInject -and $args.Count -gt 0 -and @({management}) -contains [string]$args[0]) {{ $vibeInject = $false }}\n\
+         foreach ($vibeArg in $args) {{ if (@({passthrough}) -contains ([string]$vibeArg).Split('=')[0]) {{ $vibeInject = $false }} }}\n\
+         $vibeOuter = $global:__vibeAgyNested; $global:__vibeAgyNested = $true\n\
+         try {{ if ($vibeInject) {{ & $vibeTarget --add-dir $vibeHooks @args }} else {{ & $vibeTarget @args }} }} finally {{ $global:__vibeAgyNested = $vibeOuter }}\n\
+         }}\n"
+    )
+}
+
+/// The spelling of a working directory handed to a child process (ADR0575). Windows canonical
+/// paths start with `\\?\`, which `cmd.exe`, `PowerShell` prompts and tool Hooks cannot use.
+#[must_use]
+pub fn child_directory(path: &Path) -> PathBuf {
+    #[cfg(target_os = "windows")]
+    return crate::windows::plain_path(path);
+    #[cfg(not(target_os = "windows"))]
+    path.to_path_buf()
+}
+
+/// Environment a terminal starting without the user's profile must set explicitly (ADR0575).
+/// On Windows the PTY library replaces inherited variables with their registry values, which
+/// would drop what the profile set; this process already carries the profile's result. `path`
+/// is the registry's `PATH`: its new directories stay available after the inherited ones.
+#[must_use]
+pub fn deferred_profile_environment(
+    path: Option<&std::ffi::OsStr>,
+) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    #[cfg(target_os = "windows")]
+    return std::env::vars_os()
+        .map(|(name, value)| {
+            if name.eq_ignore_ascii_case("PATH") {
+                let merged = merged_path(&value, path.unwrap_or_default());
+                (name, merged.unwrap_or(value))
+            } else {
+                (name, value)
+            }
+        })
+        .collect();
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = path;
+        Vec::new()
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn merged_path(first: &std::ffi::OsStr, second: &std::ffi::OsStr) -> Option<std::ffi::OsString> {
+    let mut directories: Vec<PathBuf> = Vec::new();
+    for directory in std::env::split_paths(first).chain(std::env::split_paths(second)) {
+        let known = |other: &PathBuf| {
+            other
+                .as_os_str()
+                .eq_ignore_ascii_case(directory.as_os_str())
+        };
+        if !directory.as_os_str().is_empty() && !directories.iter().any(known) {
+            directories.push(directory);
+        }
+    }
+    std::env::join_paths(directories).ok()
+}
+
 fn posix_wrapper_functions() -> String {
     let mut script = posix_claude_function();
     script.push_str(&posix_pi_function());
@@ -609,9 +695,10 @@ fn posix_script(helper: &str, arguments: &[String]) -> String {
 
 fn powershell_script(working_directory: &str, helper: &str, arguments: &[String]) -> String {
     let mut script = format!(
-        "{}{}Set-Location -LiteralPath {}; & {}",
+        "{}{}{}Set-Location -LiteralPath {}; & {}",
         powershell_claude_function(),
         powershell_pi_function(),
+        powershell_agy_function(),
         powershell_quote(working_directory),
         powershell_quote(helper)
     );
@@ -655,6 +742,7 @@ fn powershell_deferred_script(
     );
     script.push_str(&powershell_claude_function());
     script.push_str(&powershell_pi_function());
+    script.push_str(&powershell_agy_function());
     script
 }
 
@@ -949,6 +1037,85 @@ mod tests {
             .expect("profile");
         let claude_pos = decoded.find("function global:claude").expect("claude fn");
         assert!(helper_pos < profile_pos && profile_pos < claude_pos);
+        assert!(decoded.contains("function global:agy"));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn child_processes_get_plain_directories_and_the_profile_path() {
+        assert_eq!(
+            child_directory(Path::new(r"\\?\C:\a b\c")),
+            Path::new(r"C:\a b\c")
+        );
+        assert_eq!(
+            child_directory(Path::new(r"\\?\UNC\host\share")),
+            Path::new(r"\\host\share")
+        );
+        let merged = merged_path(
+            std::ffi::OsStr::new(r"C:\profile;C:\Windows"),
+            std::ffi::OsStr::new(r"c:\windows;C:\new"),
+        );
+        assert_eq!(merged.unwrap(), r"C:\profile;C:\Windows;C:\new");
+        let environment = deferred_profile_environment(Some(std::ffi::OsStr::new(r"C:\only-new")));
+        let path = environment
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case("PATH"))
+            .unwrap();
+        assert!(path.1.to_string_lossy().ends_with(r";C:\only-new"));
+    }
+
+    /// Runs the real wrapper with only its console checks forced on, since tests have no console.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn powershell_agy_keeps_the_users_own_command_and_injects_hooks_once() {
+        let root = tempfile::tempdir().unwrap();
+        let (bin, work) = (root.path().join("bin"), root.path().join("work"));
+        let hooks = crate::agy_hooks_launch_path(&root.path().join("vibe-keeper-agy-hooks"));
+        for directory in [&bin, &work, &hooks.join(".agents")] {
+            std::fs::create_dir_all(directory).unwrap();
+        }
+        std::fs::write(hooks.join(".agents/hooks.json"), "{}").unwrap();
+        std::fs::write(bin.join("agy.cmd"), "@echo real %*\r\n").unwrap();
+        let wrapper = powershell_agy_function()
+            .replace("[Console]::IsInputRedirected", "$false")
+            .replace("[Console]::IsOutputRedirected", "$false");
+        let run = |profile: &str, typed: &str| {
+            let script = format!("{profile}\n{wrapper}\n{typed}");
+            let output = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-EncodedCommand", &encode_powershell(&script)])
+                .current_dir(&work)
+                .env(
+                    "PATH",
+                    format!("{};{}", bin.display(), std::env::var("PATH").unwrap()),
+                )
+                .env(AGY_LAUNCH_HOOKS_DIR_ENV, &hooks)
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&output.stdout).trim().to_owned()
+        };
+        let injected = format!("--add-dir {}", hooks.display());
+        assert_eq!(
+            run("", "agy --mode plan"),
+            format!("real {injected} --mode plan")
+        );
+        assert_eq!(run("", "agy plugin list"), "real plugin list");
+        assert_eq!(run("", "agy --prompt=hi"), "real --prompt=hi");
+        assert_eq!(
+            run("function agy { 'mine'; agy.cmd @args }", "agy"),
+            format!("mine\r\nreal {injected}")
+        );
+        assert_eq!(
+            run("function agy { agy @args }", "agy"),
+            format!("real {injected}"),
+            "a function calling its own name must not loop"
+        );
+        assert_eq!(
+            run(
+                "function other { \"other $args\" }; Set-Alias agy other",
+                "agy"
+            ),
+            format!("other {injected}")
+        );
     }
 
     #[cfg(target_os = "macos")]

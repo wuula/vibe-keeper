@@ -383,6 +383,26 @@ pub trait RemoteConversationSource: Send + Sync {
         Err(RemoteConversationError::Unsupported)
     }
 
+    /// ADR0577: asks an idle verified session to compact its context once.
+    async fn compact(
+        &self,
+        _device_id: Uuid,
+        _session_id: ToolSessionId,
+        _request: crate::RemoteSessionCompactRequest,
+    ) -> Result<crate::RemoteSessionCompactResult, RemoteConversationError> {
+        Err(RemoteConversationError::Unsupported)
+    }
+
+    /// ADR0577: progress of a compaction this device requested; never starts one.
+    async fn compact_status(
+        &self,
+        _device_id: Uuid,
+        _session_id: ToolSessionId,
+        _operation_id: OperationId,
+    ) -> Result<crate::RemoteSessionCompactResult, RemoteConversationError> {
+        Err(RemoteConversationError::Unsupported)
+    }
+
     /// ADR0554: ends a verified built-in terminal or closes/terminates a verified external session.
     async fn close_session(
         &self,
@@ -617,6 +637,11 @@ impl RemoteGateway {
             )
             .route("/v1/sessions/{session_id}/guard", post(session_guard))
             .route("/v1/sessions/{session_id}/close", post(session_close))
+            .route("/v1/sessions/{session_id}/compact", post(session_compact))
+            .route(
+                "/v1/sessions/{session_id}/compact/{operation_id}",
+                get(session_compact_status),
+            )
             .route(
                 "/v1/sessions/{session_id}/interactions",
                 get(session_pending),
@@ -1273,6 +1298,40 @@ async fn session_guard(
     let session_id = parse_session_id(&session_id)?;
     conversation_source(&state)?
         .configure_guard(device.device_id, session_id, request)
+        .await
+        .map(Json)
+        .map_err(map_remote_conversation_error)
+}
+
+async fn session_compact(
+    State(state): State<Arc<GatewayState>>,
+    Path(session_id): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<crate::RemoteSessionCompactRequest>,
+) -> Result<Json<crate::RemoteSessionCompactResult>, ApiError> {
+    validate_request(&state, &headers, true, true)?;
+    let device = authenticate_digest(&state, authenticate(&state, &headers)?)?;
+    let session_id = parse_session_id(&session_id)?;
+    conversation_source(&state)?
+        .compact(device.device_id, session_id, request)
+        .await
+        .map(Json)
+        .map_err(map_remote_conversation_error)
+}
+
+async fn session_compact_status(
+    State(state): State<Arc<GatewayState>>,
+    Path((session_id, operation_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<crate::RemoteSessionCompactResult>, ApiError> {
+    validate_request(&state, &headers, false, false)?;
+    let device = authenticate_digest(&state, authenticate(&state, &headers)?)?;
+    let session_id = parse_session_id(&session_id)?;
+    let operation_id = operation_id
+        .parse()
+        .map_err(|_| ApiError::bad_request("invalid_operation"))?;
+    conversation_source(&state)?
+        .compact_status(device.device_id, session_id, operation_id)
         .await
         .map(Json)
         .map_err(map_remote_conversation_error)
@@ -2044,6 +2103,7 @@ mod tests {
         stops: Vec<(Uuid, String, String)>,
         switches: Vec<(Uuid, String, Option<String>)>,
         guards: Vec<(Uuid, String, bool)>,
+        compacts: Vec<(Uuid, String)>,
         closes: Vec<(Uuid, String)>,
         reads: Vec<String>,
         sends: Vec<(String, String)>,
@@ -2273,6 +2333,33 @@ mod tests {
                 .push((device, session.to_string(), request.enabled));
             Ok(crate::RemoteSessionGuardResult {
                 enabled: request.enabled,
+            })
+        }
+
+        async fn compact(
+            &self,
+            device: Uuid,
+            session: ToolSessionId,
+            _request: crate::RemoteSessionCompactRequest,
+        ) -> Result<crate::RemoteSessionCompactResult, RemoteConversationError> {
+            self.calls
+                .lock()
+                .unwrap()
+                .compacts
+                .push((device, session.to_string()));
+            Ok(crate::RemoteSessionCompactResult {
+                state: crate::RemoteCompactState::Running,
+            })
+        }
+
+        async fn compact_status(
+            &self,
+            _device: Uuid,
+            _session: ToolSessionId,
+            _operation: OperationId,
+        ) -> Result<crate::RemoteSessionCompactResult, RemoteConversationError> {
+            Ok(crate::RemoteSessionCompactResult {
+                state: crate::RemoteCompactState::Completed,
             })
         }
 
@@ -3724,6 +3811,50 @@ mod tests {
         assert_eq!(switches[0].1, SESSION_ID);
         assert_eq!(switches[0].2.as_deref(), Some("m-1"));
         assert_eq!(switches[1].2, None);
+    }
+
+    #[tokio::test]
+    async fn session_compact_requires_auth_and_status_never_starts_one() {
+        let calls = Arc::new(Mutex::new(FakeConversationCalls::default()));
+        let gateway = gateway_with_conversations(
+            ManualClock::new(1000),
+            Arc::new(FakeConversationSource {
+                calls: Arc::clone(&calls),
+            }),
+        );
+        let uri = format!("/v1/sessions/{SESSION_ID}/compact");
+        let operation = OperationId::new();
+        let status_uri = format!("{uri}/{operation}");
+        let body = json!({"operation_id": operation}).to_string();
+        let status = |request: Request<Body>| async {
+            gateway.router().oneshot(request).await.unwrap().status()
+        };
+        assert_eq!(
+            status(request(Method::POST, &uri, &body)).await,
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            status(request(Method::GET, &status_uri, "")).await,
+            StatusCode::UNAUTHORIZED
+        );
+        let cookie = pair_device(&gateway, HOST, ORIGIN, "compact phone").await;
+        let get = |uri: &str| authenticated_request(Method::GET, uri, "", &cookie);
+        assert_eq!(status(get(&status_uri)).await, StatusCode::OK);
+        assert_eq!(
+            status(get(&format!("{uri}/not-an-operation"))).await,
+            StatusCode::BAD_REQUEST
+        );
+        assert!(calls.lock().unwrap().compacts.is_empty());
+        let extra = json!({"operation_id": operation, "text": "/clear"}).to_string();
+        assert_eq!(
+            status(authenticated_request(Method::POST, &uri, &extra, &cookie)).await,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(
+            status(authenticated_request(Method::POST, &uri, &body, &cookie)).await,
+            StatusCode::OK
+        );
+        assert_eq!(calls.lock().unwrap().compacts.len(), 1);
     }
 
     #[tokio::test]

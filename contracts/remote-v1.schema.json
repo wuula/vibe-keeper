@@ -72,6 +72,12 @@
     "session_close_result": {
       "$ref": "#/$defs/RemoteSessionCloseResult"
     },
+    "session_compact_request": {
+      "$ref": "#/$defs/RemoteSessionCompactRequest"
+    },
+    "session_compact_result": {
+      "$ref": "#/$defs/RemoteSessionCompactResult"
+    },
     "session_guard_request": {
       "$ref": "#/$defs/RemoteSessionGuardRequest"
     },
@@ -169,6 +175,8 @@
     "session_switch_result",
     "session_guard_request",
     "session_guard_result",
+    "session_compact_request",
+    "session_compact_result",
     "session_close_request",
     "session_close_result",
     "file_view",
@@ -1716,6 +1724,28 @@
         }
       ]
     },
+    "RemoteCompactState": {
+      "description": "Progress of one requested context compaction (ADR0577).",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "running",
+            "completed"
+          ]
+        },
+        {
+          "description": "The tool confirmed that nothing was compacted.",
+          "type": "string",
+          "const": "failed"
+        },
+        {
+          "description": "The result cannot be confirmed; never requested again automatically.",
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
     "RemoteConversationRead": {
       "type": "object",
       "properties": {
@@ -2121,6 +2151,32 @@
       },
       "required": [
         "accepted"
+      ]
+    },
+    "RemoteSessionCompactRequest": {
+      "description": "Body of `POST /v1/sessions/{session_id}/compact` (ADR0577).",
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "operation_id"
+      ]
+    },
+    "RemoteSessionCompactResult": {
+      "description": "Response of `POST /v1/sessions/{session_id}/compact` and of\n`GET /v1/sessions/{session_id}/compact/{operation_id}` (ADR0577).",
+      "type": "object",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/RemoteCompactState"
+        }
+      },
+      "required": [
+        "state"
       ]
     },
     "RemoteSessionGuardRequest": {

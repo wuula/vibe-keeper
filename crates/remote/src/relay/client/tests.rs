@@ -567,3 +567,112 @@ async fn dispatch_forwards_only_allow_listed_headers() {
         Some("device-1")
     );
 }
+
+const FAST: Timing = Timing {
+    keepalive: Duration::from_millis(50),
+    idle: Duration::from_millis(400),
+    probe: Duration::from_millis(100),
+    watch: Duration::from_millis(20),
+};
+
+/// ADR0576: a relay that accepts the socket but never answers pings must not look connected.
+#[tokio::test]
+async fn silent_connections_are_replaced() {
+    let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .await
+        .unwrap();
+    let origin = format!("ws://{}", listener.local_addr().unwrap());
+    let endpoint = RelayEndpoint::new(&origin, Zeroizing::new(TOKEN.into())).unwrap();
+    let mut client = RelayClient::new(
+        endpoint,
+        RelayIdentity::generate().unwrap(),
+        gateway("relay.example.com").router(),
+        &ASSETS,
+    );
+    client.timing = FAST;
+    let (_stop, shutdown) = watch::channel(false);
+    tokio::spawn(client.run(shutdown));
+    let mut held = Vec::new();
+    for _ in 0..2 {
+        let (stream, _) = tokio::time::timeout(Duration::from_secs(10), listener.accept())
+            .await
+            .expect("desktop redials in time")
+            .unwrap();
+        // Never polled again: no pong and no close, like a half-open connection.
+        held.push(tokio_tungstenite::accept_async(stream).await.unwrap());
+    }
+}
+
+/// An idle but healthy connection survives on pongs alone.
+#[tokio::test]
+async fn answered_pings_keep_an_idle_connection() {
+    let mut relay = FakeRelay::start().await;
+    let endpoint = RelayEndpoint::new(&relay.origin(), Zeroizing::new(TOKEN.into())).unwrap();
+    let mut client = RelayClient::new(
+        endpoint,
+        RelayIdentity::generate().unwrap(),
+        gateway("relay.example.com").router(),
+        &ASSETS,
+    );
+    client.timing = FAST;
+    let (_stop, shutdown) = watch::channel(false);
+    tokio::spawn(client.run(shutdown));
+    let mut socket = tokio::time::timeout(Duration::from_secs(10), relay.sockets.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let ended = tokio::time::timeout(FAST.idle * 4, async {
+        while let Some(Ok(message)) = socket.recv().await {
+            if matches!(message, ServerMessage::Close(_)) {
+                break;
+            }
+        }
+    })
+    .await;
+    assert!(ended.is_err(), "healthy connection was dropped");
+}
+
+/// After sleep the connection is probed at once, and a stuck writer cannot delay the redial.
+#[tokio::test]
+async fn waking_probes_the_connection_without_waiting_for_the_idle_limit() {
+    let timing = Timing {
+        idle: Duration::from_secs(600),
+        ..FAST
+    };
+    let (near, _far) = tokio::io::duplex(1);
+    let socket = tokio_tungstenite::WebSocketStream::from_raw_socket(
+        near,
+        tungstenite::protocol::Role::Client,
+        None,
+    )
+    .await;
+    let context = Arc::new(Context {
+        identity: RelayIdentity::generate().unwrap(),
+        router: Router::new(),
+        assets: &ASSETS,
+        host: "relay.example.com".into(),
+        origin: HeaderValue::from_static("https://relay.example.com"),
+    });
+    let mut host = HostWatch::new(timing.watch);
+    // The next tick sees a different local address, as after waking on another network.
+    host.route = Some(Ipv4Addr::new(203, 0, 113, 7).into());
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        serve(socket, context, timing, &mut host),
+    )
+    .await
+    .expect("dead connection is given up after the probe");
+}
+
+#[tokio::test]
+async fn host_watch_reports_sleep_and_network_changes_only() {
+    let every = Duration::from_millis(20);
+    let mut host = HostWatch::new(every);
+    let quiet = Duration::from_millis(200);
+    assert!(tokio::time::timeout(quiet, host.changed()).await.is_err());
+    host.last = SystemTime::now() - Duration::from_secs(60);
+    assert!(tokio::time::timeout(quiet, host.changed()).await.is_ok());
+    host.route = Some(Ipv4Addr::new(203, 0, 113, 7).into());
+    assert!(tokio::time::timeout(quiet, host.changed()).await.is_ok());
+    assert!(tokio::time::timeout(quiet, host.changed()).await.is_err());
+}

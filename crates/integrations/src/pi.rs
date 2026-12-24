@@ -476,7 +476,30 @@ pub fn read_pi_session(file: &PiSessionFile) -> Result<PiTranscript, PiError> {
         return Err(PiError::TooLarge);
     }
     let bytes = fs::read(&file.path).map_err(|_| PiError::Unreadable)?;
-    let records = parse_records(&bytes)?;
+    transcript(file, &bytes, false)
+}
+
+/// Like [`read_pi_session`], but only parses the newest records (ADR0574). The branch is walked
+/// back from the newest entry until its parent lies outside them, and entry IDs do not depend on
+/// the window, so a caller that needs older messages can fall back to the full read.
+/// # Errors
+/// Fails closed on unreadable or mismatched files; malformed lines are skipped.
+pub fn read_recent_pi_session(file: &PiSessionFile) -> Result<PiTranscript, PiError> {
+    let metadata = fs::symlink_metadata(&file.path).map_err(|_| PiError::Unreadable)?;
+    if !metadata.is_file() {
+        return Err(PiError::Unreadable);
+    }
+    let window = crate::jsonl::window(&file.path, crate::jsonl::RECENT_BUDGET)
+        .map_err(|_| PiError::Unreadable)?;
+    transcript(file, &window.bytes, window.truncated)
+}
+
+fn transcript(
+    file: &PiSessionFile,
+    bytes: &[u8],
+    truncated: bool,
+) -> Result<PiTranscript, PiError> {
+    let records = parse_records(bytes)?;
     if records.header["id"]
         .as_str()
         .and_then(|id| Uuid::parse_str(id).ok())
@@ -485,6 +508,7 @@ pub fn read_pi_session(file: &PiSessionFile) -> Result<PiTranscript, PiError> {
         return Err(PiError::InvalidHeader);
     }
     let (mut history, error_detail, preview) = branch_history(&current_branch(&records));
+    history.truncated = truncated;
     bound_history(&mut history);
     Ok(PiTranscript {
         working_directory: records.header["cwd"].as_str().map(PathBuf::from),
@@ -648,6 +672,22 @@ export default function vibeKeeper(pi: any) {
     }
     return "refused";
   };
+  // ADR0577: pi rejects an impossible compaction at once, so a short wait turns that into a refusal.
+  const compact = (ctx: any, file: string, reply: (outcome: string) => void) => {
+    let settled = false;
+    const settle = (outcome: string) => {
+      if (settled) return;
+      settled = true;
+      reply(outcome);
+    };
+    try {
+      if (sessionFile(ctx) !== file || !ctx.isIdle() || ctx.hasPendingMessages()) return settle("refused");
+      ctx.compact({ onComplete: () => settle("done"), onError: () => settle("refused") });
+      setTimeout(() => settle("done"), 1000);
+    } catch {
+      settle("refused");
+    }
+  };
   const startControl = (ctx: any) => {
     stopControl();
     if (!interactive) return;
@@ -670,12 +710,15 @@ export default function vibeKeeper(pi: any) {
           return;
         }
         if (typeof command?.id !== "string") return;
-        const outcome = run(ctx, file, command);
-        try {
-          child.stdin?.write(JSON.stringify({ ack: command.id, outcome }) + "\n");
-        } catch {
-          // The Service reports an unknown outcome.
-        }
+        const reply = (outcome: string) => {
+          try {
+            child.stdin?.write(JSON.stringify({ ack: command.id, outcome }) + "\n");
+          } catch {
+            // The Service reports an unknown outcome.
+          }
+        };
+        if (command.kind === "compact") compact(ctx, file, reply);
+        else reply(run(ctx, file, command));
       });
     } catch {
       control = undefined;

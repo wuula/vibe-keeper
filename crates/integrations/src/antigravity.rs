@@ -162,25 +162,18 @@ pub fn agy_workspace_trusted(home: &Path, directory: &Path) -> bool {
 
 /// ADR0401 rule 2: agy sorts its workspace paths byte-wise and uses the first one as the
 /// agent's working directory. The private Hook directory may only be added when every spelling
-/// of it sorts after every spelling of the launch directory and it is not inside that directory.
+/// of it sorts after every spelling of the launch directory and it is not inside that directory
+/// (Windows may nest, ADR0575).
 #[must_use]
 pub fn agy_hooks_directory_sorts_after(hooks: &Path, launch_directory: &Path) -> bool {
-    let spellings = |path: &Path| {
-        let mut all = vec![path.to_path_buf()];
-        if let Ok(canonical) = path.canonicalize()
-            && canonical != path
-        {
-            all.push(canonical);
-        }
-        all
-    };
+    let spellings = vibe_platform::agy_workspace_spellings;
     let hooks = spellings(hooks);
     let directories = spellings(launch_directory);
     hooks.iter().all(|hook| {
         hook.is_absolute()
             && directories.iter().all(|directory| {
                 hook.as_os_str().as_encoded_bytes() > directory.as_os_str().as_encoded_bytes()
-                    && !hook.starts_with(directory)
+                    && (vibe_platform::agy_hooks_may_nest() || !hook.starts_with(directory))
             })
     })
 }

@@ -384,6 +384,7 @@ label.settings-row { cursor:pointer; }
 .remote-sheet-feedback { margin: 0 12px 4px; font-size: var(--font-xs); color: var(--text-muted); line-height: 1.5; }
 .remote-sheet-divider { height: 1px; margin: 4px 0; background: var(--border); }
 .remote-sheet-confirm { padding: 10px 12px; border: 1px solid var(--danger-border); border-radius: var(--radius-lg); background: var(--danger-subtle); }
+.remote-sheet-confirm.is-neutral { border-color: var(--border-strong); background: var(--bg-subtle); }
 .remote-sheet-confirm p { margin: 0 0 10px; font-size: var(--font-sm); color: var(--text); line-height: 1.5; }
 .remote-sheet-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 

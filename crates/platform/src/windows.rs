@@ -49,6 +49,7 @@ mod native_session;
 mod native_window;
 mod native_window_control;
 pub(crate) mod private_files;
+mod tool_process;
 
 const DEFAULT_MAX_FRAME_SIZE: usize = 4 * 1024 * 1024;
 const PIPE_PREFIX: &str = r"\\.\pipe\vibe-keeper-";
@@ -112,6 +113,31 @@ pub(crate) async fn terminal_foreground(
         .await
         .map_err(|_| io_error("inspect Windows terminal foreground"))?
 }
+
+/// `path` without Rust's `\\\\?\\` canonical prefix, the form other programs expect.
+pub(crate) fn plain_path(path: &Path) -> PathBuf {
+    let Some(text) = path.to_str() else {
+        return path.to_path_buf();
+    };
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{share}"));
+    }
+    text.strip_prefix(r"\\?\")
+        .filter(|rest| rest.as_bytes().get(1) == Some(&b':'))
+        .map_or_else(|| path.to_path_buf(), PathBuf::from)
+}
+
+pub(crate) fn hook_host_process_id(child: u32) -> Option<u32> {
+    native_process::hook_host(child)
+}
+
+#[cfg(test)]
+pub(crate) fn terminate_for_test(identity: ProcessIdentity) {
+    native_window::terminate_verified_process(identity).expect("stop the test child");
+}
+
+pub(crate) use native_lock::open_paths_under;
+pub(crate) use tool_process::{interactive_codex, interactive_tool, tools_below};
 
 /// Terminates the exact Windows process only while its creation identity still matches.
 ///

@@ -230,7 +230,7 @@ impl ServiceState {
     }
 
     /// Interactive external agy processes that are neither a verified session nor running inside
-    /// a Vibe built-in terminal (ADR0414, macOS only).
+    /// a Vibe built-in terminal (ADR0414, ADR0575).
     pub(crate) async fn unintegrated_agy_processes(&self) -> Option<u32> {
         let candidates = vibe_platform::interactive_agy_processes(UNINTEGRATED_MIN_AGE)
             .await

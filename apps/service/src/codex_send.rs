@@ -176,7 +176,7 @@ impl ServiceState {
     }
 }
 
-fn send_error(error: LiveCodexError) -> ApiError {
+pub(super) fn send_error(error: LiveCodexError) -> ApiError {
     match error {
         LiveCodexError::OutcomeUnknown | LiveCodexError::Disconnected => {
             ApiError::outcome_unknown("Codex message could not be confirmed")

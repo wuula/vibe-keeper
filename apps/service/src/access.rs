@@ -295,6 +295,29 @@ impl RemoteConversationSource for ServiceRemoteConversationSource {
             .map_err(|error| remote_conversation_error(&error))
     }
 
+    async fn compact(
+        &self,
+        device_id: uuid::Uuid,
+        session_id: vibe_protocol::ToolSessionId,
+        request: vibe_remote::RemoteSessionCompactRequest,
+    ) -> Result<vibe_remote::RemoteSessionCompactResult, RemoteConversationError> {
+        self.state()?
+            .compact_conversation(session_id, request.operation_id, device_id)
+            .await
+            .map_err(|error| remote_conversation_error(&error))
+    }
+
+    async fn compact_status(
+        &self,
+        device_id: uuid::Uuid,
+        session_id: vibe_protocol::ToolSessionId,
+        operation_id: vibe_protocol::OperationId,
+    ) -> Result<vibe_remote::RemoteSessionCompactResult, RemoteConversationError> {
+        self.state()?
+            .compact_status(&session_id, operation_id, device_id)
+            .map_err(|error| remote_conversation_error(&error))
+    }
+
     async fn close_session(
         &self,
         device_id: uuid::Uuid,

@@ -1074,6 +1074,7 @@ impl ServiceState {
         request: ConversationSendRequest,
         owner: Option<uuid::Uuid>,
     ) -> Result<ConversationSendResult, ApiError> {
+        self.refuse_while_compacting(&request.session_id)?;
         if let Some(result) = self.begin_or_replay_owned(
             "conversation.send",
             request.session_id.as_str(),

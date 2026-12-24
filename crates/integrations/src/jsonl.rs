@@ -4,6 +4,10 @@ use std::{
     path::Path,
 };
 
+/// Newest-record budget for reads that only need the end of a session, such as the final reply
+/// of a finished turn (ADR0574).
+pub(crate) const RECENT_BUDGET: u64 = 2 * 1024 * 1024;
+
 pub(crate) struct RecordWindow {
     pub bytes: Vec<u8>,
     pub truncated: bool,

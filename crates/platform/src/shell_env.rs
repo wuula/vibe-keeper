@@ -15,7 +15,6 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-#[cfg(target_os = "macos")]
 use std::process::{Command, Stdio};
 
 use crate::{
@@ -23,10 +22,8 @@ use crate::{
     CLAUDE_LAUNCH_SETTINGS_ENV, PI_EXECUTABLE_ENV, PI_LAUNCH_EXTENSION_ENV, ShellKind,
 };
 
-#[cfg(target_os = "macos")]
 use crate::BootstrapNonce;
 
-#[cfg(target_os = "macos")]
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(8);
 /// After this age, an unchanged-rc snapshot still hits immediately (stale-while-revalidate) and
 /// asks the caller to refresh asynchronously in the background (ADR0417).
@@ -312,11 +309,52 @@ fn capture_login_shell_environment_for(
     {
         capture_macos_login_environment(shell, home, zdotdir)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     {
-        let _ = (shell, home, zdotdir);
-        None
+        let _ = (home, zdotdir);
+        capture_windows_profile_environment(shell)
     }
+}
+
+/// Runs `PowerShell` once with the user's profiles and reads the environment they leave
+/// (ADR0575). Bytes go to the raw output stream, so neither formatting nor the console code
+/// page can change them.
+#[cfg(target_os = "windows")]
+fn capture_windows_profile_environment(shell: &Path) -> Option<ShellLoginEnvironment> {
+    if ShellKind::from_executable(shell)? != ShellKind::PowerShell {
+        return None;
+    }
+    let token = BootstrapNonce::generate().to_hex();
+    let (start, end) = (
+        format!("__VIBE_LOGIN_ENV_START_{token}__"),
+        format!("__VIBE_LOGIN_ENV_END_{token}__"),
+    );
+    let script = format!(
+        "$z=[string][char]0; $t=$z+'{start}'+$z; \
+         foreach($e in [Environment]::GetEnvironmentVariables().GetEnumerator()){{ \
+         $k=[string]$e.Key; if($k -ieq 'PATH'){{$k='PATH'}}; $t+=$k+'='+$e.Value+$z }}; \
+         $t+=$z+'{end}'+$z; $c=Get-Command -Name agy -ErrorAction SilentlyContinue | Select-Object -First 1; \
+         if($c -and $c.CommandType -eq 'Application'){{$t+='file'+$z+$c.Source+$z}}\
+         elseif($c){{$t+='alias'+$z+$z}}else{{$t+='none'+$z+$z}}; $t+=$z+$z; \
+         $b=[Text.Encoding]::UTF8.GetBytes($t); $o=[Console]::OpenStandardOutput(); \
+         $o.Write($b,0,$b.Length); $o.Flush()"
+    );
+    let mut command = Command::new(shell);
+    crate::configure_background_command(&mut command);
+    command
+        .args(["-NoLogo", "-NonInteractive", "-Command", &script])
+        .stdin(Stdio::null());
+    for (name, _) in std::env::vars_os() {
+        if is_npm_launch_environment(&name) || name.to_string_lossy().starts_with("VIBE_BOOTSTRAP_")
+        {
+            command.env_remove(name);
+        }
+    }
+    let output = crate::command_output_with_timeout(&mut command, CAPTURE_TIMEOUT).ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    parse_marked_env_bytes(&output.stdout, &start, &end)
 }
 
 #[cfg(target_os = "macos")]
@@ -646,7 +684,20 @@ fn collect_profile_stamps(
                 paths.push(PathBuf::from(system));
             }
         }
-        ShellKind::PowerShell => {}
+        ShellKind::PowerShell =>
+        {
+            #[cfg(target_os = "windows")]
+            for root in ["USERPROFILE", "OneDrive"] {
+                let Some(root) = std::env::var_os(root).filter(|root| !root.is_empty()) else {
+                    continue;
+                };
+                for folder in ["WindowsPowerShell", "PowerShell"] {
+                    for name in ["profile.ps1", "Microsoft.PowerShell_profile.ps1"] {
+                        paths.push(Path::new(&root).join("Documents").join(folder).join(name));
+                    }
+                }
+            }
+        }
     }
     paths.into_iter().map(ProfileFileStamp::read).collect()
 }

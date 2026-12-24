@@ -638,6 +638,7 @@ impl ServiceState {
         &self,
         session: &ToolSessionId,
         turn: &str,
+        found: impl Fn(&vibe_protocol::ConversationHistory) -> bool + Send + 'static,
     ) -> Result<Option<(vibe_protocol::ConversationHistory, bool)>, ApiError> {
         let (_, id) = self.pi_native_id(session)?;
         let Some(live) = self
@@ -650,9 +651,15 @@ impl ServiceState {
             return Ok(None);
         };
         let file = live.file;
-        let read = tokio::task::spawn_blocking(move || vibe_integrations::read_pi_session(&file))
-            .await
-            .map_err(|_| internal_error())?;
+        let read = tokio::task::spawn_blocking(move || {
+            // ADR0574: the newest records normally hold the reply; long files are slow to parse.
+            match vibe_integrations::read_recent_pi_session(&file) {
+                Ok(recent) if found(&recent.history) => Ok(recent),
+                _ => vibe_integrations::read_pi_session(&file),
+            }
+        })
+        .await
+        .map_err(|_| internal_error())?;
         Ok(match read {
             Ok(transcript) => Some((transcript.history, false)),
             Err(vibe_integrations::PiError::TooLarge) => Some((

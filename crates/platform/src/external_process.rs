@@ -20,26 +20,109 @@ pub async fn interactive_codex_processes(
             .await
             .map_err(|_| PlatformError::unavailable("inspect interactive Codex processes"))?
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     {
-        let _ = excluded;
-        Err(PlatformError::unavailable(
-            "interactive Codex process evidence unavailable",
-        ))
+        crate::windows::interactive_codex(excluded.to_vec()).await
     }
 }
 
-#[cfg(all(test, not(target_os = "macos")))]
-mod tests {
-    #[tokio::test]
-    async fn unsupported_probe_is_unavailable_not_verified_empty() {
-        assert!(super::interactive_codex_processes(&[]).await.is_err());
+/// Whether a Codex argument vector starts the interactive terminal UI.
+pub(crate) fn interactive(arguments: &[&[u8]]) -> bool {
+    let mut index = 1;
+    while let Some(argument) = arguments.get(index) {
+        let Ok(argument) = std::str::from_utf8(argument) else {
+            return false;
+        };
+        if argument == "--" {
+            return true;
+        }
+        if !argument.starts_with('-') {
+            return matches!(argument, "resume" | "fork" | "agents")
+                || !matches!(
+                    argument,
+                    "exec"
+                        | "e"
+                        | "review"
+                        | "login"
+                        | "logout"
+                        | "mcp"
+                        | "plugin"
+                        | "app-server"
+                        | "remote-control"
+                        | "app"
+                        | "completion"
+                        | "update"
+                        | "doctor"
+                        | "sandbox"
+                        | "debug"
+                        | "apply"
+                        | "a"
+                        | "queue"
+                        | "archive"
+                        | "delete"
+                        | "migrate-rollouts"
+                        | "migrate-nfs-db"
+                        | "unarchive"
+                        | "cloud"
+                        | "exec-server"
+                        | "features"
+                        | "help"
+                );
+        }
+        let (option, inline) = argument
+            .split_once('=')
+            .map_or((argument, false), |(option, _)| (option, true));
+        if matches!(
+            option,
+            "-c" | "--config"
+                | "--enable"
+                | "--disable"
+                | "--remote"
+                | "--remote-auth-token-env"
+                | "-i"
+                | "--image"
+                | "-m"
+                | "--model"
+                | "--local-provider"
+                | "-p"
+                | "--profile"
+                | "-s"
+                | "--sandbox"
+                | "-a"
+                | "--ask-for-approval"
+                | "-C"
+                | "--cd"
+                | "--add-dir"
+        ) {
+            if !inline {
+                index += 1;
+                if index >= arguments.len() {
+                    return false;
+                }
+            }
+        } else if !matches!(
+            option,
+            "--oss"
+                | "--strict-config"
+                | "--approve-for-me"
+                | "--dangerously-bypass-approvals-and-sandbox"
+                | "--dangerously-bypass-hook-trust"
+                | "--full-auto"
+                | "--no-alt-screen"
+                | "--no-daemon"
+                | "--worktree"
+                | "--search"
+        ) {
+            return false;
+        }
+        index += 1;
     }
+    true
 }
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use super::{InteractiveCodexProcess, PathBuf, PlatformError, ProcessIdentity};
+    use super::{InteractiveCodexProcess, PathBuf, PlatformError, ProcessIdentity, interactive};
     use sha2::{Digest, Sha256};
     use std::{
         collections::HashMap,
@@ -163,99 +246,6 @@ mod macos {
             parent_id = parent.parent;
         }
         false
-    }
-
-    fn interactive(arguments: &[&[u8]]) -> bool {
-        let mut index = 1;
-        while let Some(argument) = arguments.get(index) {
-            let Ok(argument) = std::str::from_utf8(argument) else {
-                return false;
-            };
-            if argument == "--" {
-                return true;
-            }
-            if !argument.starts_with('-') {
-                return matches!(argument, "resume" | "fork" | "agents")
-                    || !matches!(
-                        argument,
-                        "exec"
-                            | "e"
-                            | "review"
-                            | "login"
-                            | "logout"
-                            | "mcp"
-                            | "plugin"
-                            | "app-server"
-                            | "remote-control"
-                            | "app"
-                            | "completion"
-                            | "update"
-                            | "doctor"
-                            | "sandbox"
-                            | "debug"
-                            | "apply"
-                            | "a"
-                            | "queue"
-                            | "archive"
-                            | "delete"
-                            | "migrate-rollouts"
-                            | "migrate-nfs-db"
-                            | "unarchive"
-                            | "cloud"
-                            | "exec-server"
-                            | "features"
-                            | "help"
-                    );
-            }
-            let (option, inline) = argument
-                .split_once('=')
-                .map_or((argument, false), |(option, _)| (option, true));
-            if matches!(
-                option,
-                "-c" | "--config"
-                    | "--enable"
-                    | "--disable"
-                    | "--remote"
-                    | "--remote-auth-token-env"
-                    | "-i"
-                    | "--image"
-                    | "-m"
-                    | "--model"
-                    | "--local-provider"
-                    | "-p"
-                    | "--profile"
-                    | "-s"
-                    | "--sandbox"
-                    | "-a"
-                    | "--ask-for-approval"
-                    | "-C"
-                    | "--cd"
-                    | "--add-dir"
-            ) {
-                if !inline {
-                    index += 1;
-                    if index >= arguments.len() {
-                        return false;
-                    }
-                }
-            } else if !matches!(
-                option,
-                "--oss"
-                    | "--strict-config"
-                    | "--approve-for-me"
-                    | "--dangerously-bypass-approvals-and-sandbox"
-                    | "--dangerously-bypass-hook-trust"
-                    | "--full-auto"
-                    | "--no-alt-screen"
-                    | "--no-daemon"
-                    | "--worktree"
-                    | "--search"
-            ) {
-                return false;
-            }
-            index += 1;
-        }
-        true
     }
 
     fn argv(bytes: &[u8]) -> Option<Vec<&[u8]>> {

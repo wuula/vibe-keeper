@@ -90,7 +90,10 @@ pub use external_process::{InteractiveCodexProcess, interactive_codex_processes}
 pub use foreground_tool::foreground_tools;
 mod agy_hook;
 mod agy_launcher;
-pub use agy_hook::{agy_hook_command, hook_parent_process_id};
+pub use agy_hook::{
+    agy_hook_command, agy_hooks_launch_path, agy_hooks_may_nest, agy_workspace_spellings,
+    hook_parent_process_id,
+};
 pub use agy_launcher::{
     AGY_MODEL_CONFIG_ENV, write_agy_model_config_launcher, write_agy_shell_launcher,
 };
@@ -108,8 +111,8 @@ pub use shell_first::{
     BootstrapEvidenceError, BootstrapLaunchPlan, BootstrapLaunchSpec, BootstrapNonce,
     BootstrapReport, BootstrapStartupFiles, CLAUDE_LAUNCH_SETTINGS_ENV, PI_EXECUTABLE_ENV,
     PI_LAUNCH_EXTENSION_ENV, ShellKind, VerifiedBootstrap, bootstrap_interrupt_guard,
-    build_bootstrap_launch_plan, prepare_bootstrap_startup, validate_bootstrap_report,
-    verify_bootstrap_report,
+    build_bootstrap_launch_plan, child_directory, deferred_profile_environment,
+    prepare_bootstrap_startup, validate_bootstrap_report, verify_bootstrap_report,
 };
 mod tool_install;
 pub use tool_install::{standard_tool_directories, tool_install_command};
@@ -346,8 +349,8 @@ pub fn lock_owners(
 /// Direct children of `root` that any visible process holds open, including as its working
 /// directory or executable (ADR0518). Used only to keep storage cleanup away from live tools.
 ///
-/// macOS runs one bounded read-only `lsof` over all processes. Windows has no equivalent
-/// read-only scan here and reports unavailable, so callers skip cleanup.
+/// macOS runs one bounded read-only `lsof` over all processes. Windows asks Restart Manager
+/// about each child's files (ADR0575); a child it cannot answer for counts as open.
 ///
 /// # Errors
 /// Returns unavailable when the scan cannot run or the root cannot be resolved.
@@ -372,8 +375,7 @@ pub fn open_paths_under(root: &Path) -> Result<HashSet<std::path::PathBuf>, Plat
     }
     #[cfg(target_os = "windows")]
     {
-        let _ = root;
-        Err(PlatformError::unavailable("open files cannot be inspected"))
+        windows::open_paths_under(root)
     }
 }
 

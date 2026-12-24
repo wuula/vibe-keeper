@@ -232,8 +232,12 @@ fn hooks_directory_must_sort_after_the_launch_directory() {
         &base.join("Zhooks"),
         &work
     ));
-    // Inside the launch directory it would sort later but join the project itself.
-    assert!(!agy_hooks_directory_sorts_after(&work.join("x"), &work));
+    // Inside the launch directory it would sort later but join the project itself (ADR0575:
+    // allowed on Windows, where real agy keeps the launch directory).
+    assert_eq!(
+        agy_hooks_directory_sorts_after(&work.join("x"), &work),
+        vibe_platform::agy_hooks_may_nest()
+    );
     assert!(!agy_hooks_directory_sorts_after(Path::new("zz"), &work));
 }
 

@@ -46,8 +46,8 @@ pub use pi::{
     pi_global_extension_path, pi_global_extension_state, pi_global_extension_with_presence,
     pi_launch_extension, pi_launch_extension_with_presence, pi_session_file, pi_session_home,
     pi_version, read_pi_history_page, read_pi_presence_record, read_pi_session,
-    read_pi_session_cached, read_pi_session_cwd, remove_pi_global_extension,
-    write_pi_launch_extension,
+    read_pi_session_cached, read_pi_session_cwd, read_recent_pi_session,
+    remove_pi_global_extension, write_pi_launch_extension,
 };
 pub use pi_model_config::{PI_MODEL_PROVIDER, pi_model_config_launch};
 mod pi_import;
@@ -67,6 +67,8 @@ mod codex_close;
 mod codex_empty;
 mod codex_live;
 mod codex_send;
+mod compaction;
+pub use compaction::{CompactionProgress, CompactionWatch};
 mod image_input;
 pub use image_input::image_input;
 mod codex_stop;

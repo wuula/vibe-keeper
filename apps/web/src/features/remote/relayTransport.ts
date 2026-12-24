@@ -139,69 +139,150 @@ export class RelayError extends Error {
 
 export type RelayResponse = { status: number; body: string; contentType?: string; headers: Record<string, string> };
 type Pending = { resolve: (response: RelayResponse) => void; reject: (reason: unknown) => void };
-type Socket = Pick<WebSocket, "send" | "close"> & { onopen: ((event: Event) => void) | null; onmessage: ((event: MessageEvent) => void) | null; onclose: ((event: CloseEvent) => void) | null; onerror: ((event: Event) => void) | null };
+type Socket = Pick<WebSocket, "send" | "close"> & { readonly bufferedAmount?: number; onopen: ((event: Event) => void) | null; onmessage: ((event: MessageEvent) => void) | null; onclose: ((event: CloseEvent) => void) | null; onerror: ((event: Event) => void) | null };
+
+/** One established session. A replaced link must never touch its successor. */
+type Link = { socket: Socket; cipher: SessionCipher; sendChain: Promise<unknown>; lastFrame: number; timer?: ReturnType<typeof setTimeout> };
+
+/**
+ * ADR0576 limits in ms. Phones often lose a connection without any close event (Wi-Fi/cellular
+ * switch, background suspension), so silence is checked with a harmless read instead.
+ */
+export const RELAY_TIMING = { connect: 15_000, silence: 10_000, probe: 10_000, resume: 5_000 };
+
+const aborted = (signal: AbortSignal): unknown => signal.reason ?? new DOMException("Aborted", "AbortError");
+
+/** Settles with `work`, or rejects as soon as the caller gives up. */
+function abortable<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work;
+  return new Promise<T>((resolve, reject) => {
+    const cancel = () => reject(aborted(signal));
+    if (signal.aborted) cancel();
+    signal.addEventListener("abort", cancel, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", cancel));
+  });
+}
 
 /** Multiplexes sealed `/v1/*` requests over one WebSocket; reconnects lazily after a close. */
 export class RelayTransport {
-  private connection: Promise<{ socket: Socket; cipher: SessionCipher }> | null = null;
+  private connection: Promise<Link> | null = null;
+  /** The socket being opened or in use; events of any other socket are ignored. */
+  private active: Socket | null = null;
+  private link: Link | null = null;
   private pending = new Map<number, Pending>();
   private nextId = 1;
-  private sendChain: Promise<unknown> = Promise.resolve();
-  private receiveChain: Promise<unknown> = Promise.resolve();
 
   constructor(
     private pinned: Bytes,
     private store: RelayStore,
     private url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/v1/relay/client`,
     private open: (url: string) => Socket = (url) => new WebSocket(url) as Socket,
+    private timing = RELAY_TIMING,
   ) {}
 
   async request(method: "GET" | "POST", path: string, body?: string, contentType?: string, signal?: AbortSignal): Promise<RelayResponse> {
-    if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
-    const { socket, cipher } = await this.connect();
+    if (signal?.aborted) throw aborted(signal);
+    const link = await abortable(this.connect(), signal);
     const token = await this.store.token();
-    // The caller may have given up while the session or token was loading.
-    if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
+    // The caller may have given up, or the session may have ended, while the token was loading.
+    if (signal?.aborted) throw aborted(signal);
+    if (this.link !== link) throw new RelayError("relay_closed");
     const id = this.nextId++;
     const message = { t: "req", id, m: method, p: path, ...(contentType ? { ct: contentType } : {}), ...(token ? { tk: token } : {}), ...(body !== undefined ? { b: body } : {}) };
     const response = new Promise<RelayResponse>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      signal?.addEventListener("abort", () => { if (this.pending.delete(id)) reject(signal.reason ?? new DOMException("Aborted", "AbortError")); }, { once: true });
+      signal?.addEventListener("abort", () => { if (this.pending.delete(id)) reject(aborted(signal)); }, { once: true });
     });
-    // Sealing is asynchronous: chain it so frames leave in counter order.
-    this.sendChain = this.sendChain.then(async () => {
-      const sealed = await cipher.seal(encoder.encode(JSON.stringify(message)));
-      socket.send(JSON.stringify({ t: "m", d: b64uEncode(sealed) }));
-    }).catch((reason) => this.fail(socket, reason));
+    this.send(link, message);
+    if (link.timer === undefined) this.watch(link);
     return response;
   }
 
+  /** Call when the page returns to the foreground or the network is back. */
+  checkAlive(): void {
+    if (this.link) this.probe(this.link, this.pending.size ? this.timing.probe : this.timing.resume);
+  }
+
   close(): void {
-    void this.connection?.then(({ socket }) => socket.close(), () => undefined);
-    this.connection = null;
+    if (this.active) this.fail(this.active, new RelayError("relay_closed"));
+  }
+
+  private send(link: Link, message: object): void {
+    // Sealing is asynchronous: chain it so frames leave in counter order.
+    link.sendChain = link.sendChain.then(async () => {
+      const sealed = await link.cipher.seal(encoder.encode(JSON.stringify(message)));
+      link.socket.send(JSON.stringify({ t: "m", d: b64uEncode(sealed) }));
+    }).catch((reason) => this.fail(link.socket, reason));
+  }
+
+  /** While answers are outstanding, probes a link that has been silent for too long. */
+  private watch(link: Link): void {
+    const since = Date.now();
+    link.timer = setTimeout(() => {
+      link.timer = undefined;
+      if (this.link !== link || !this.pending.size) return;
+      if (link.lastFrame >= since) this.watch(link);
+      else this.probe(link, this.timing.probe);
+    }, this.timing.silence);
+  }
+
+  /** Any frame within `limit` proves the link; otherwise it is dropped so the next request redials. */
+  private probe(link: Link, limit: number): void {
+    clearTimeout(link.timer);
+    const since = Date.now();
+    let answered = false;
+    let buffered = Infinity;
+    const id = this.nextId++;
+    // Neither outcome concerns a caller: the probe only has to produce a frame.
+    this.pending.set(id, { resolve: () => { answered = true; }, reject: () => undefined });
+    this.send(link, { t: "req", id, m: "GET", p: "/v1/status" });
+    const expire = () => {
+      link.timer = undefined;
+      if (this.link !== link) return;
+      const waiting = link.socket.bufferedAmount ?? 0;
+      if (answered || link.lastFrame > since) {
+        this.pending.delete(id);
+        if (this.pending.size) this.watch(link);
+      } else if (waiting > 0 && waiting < buffered) {
+        // A large upload is still leaving the phone; the probe is queued behind it.
+        buffered = waiting;
+        link.timer = setTimeout(expire, limit);
+      } else this.fail(link.socket, new RelayError("relay_closed"));
+    };
+    link.timer = setTimeout(expire, limit);
   }
 
   private fail(socket: Socket, reason: unknown): void {
-    for (const pending of this.pending.values()) pending.reject(reason);
-    this.pending.clear();
-    this.connection = null;
     try { socket.close(); } catch { /* already closed */ }
+    // A late event of a replaced socket must not end the current session.
+    if (this.active !== socket) return;
+    clearTimeout(this.link?.timer);
+    const pending = [...this.pending.values()];
+    this.pending.clear();
+    this.active = null;
+    this.link = null;
+    this.connection = null;
+    for (const { reject } of pending) reject(reason);
   }
 
-  private connect(): Promise<{ socket: Socket; cipher: SessionCipher }> {
+  private connect(): Promise<Link> {
     if (this.connection) return this.connection;
-    this.sendChain = Promise.resolve();
-    this.receiveChain = Promise.resolve();
-    const connection = new Promise<{ socket: Socket; cipher: SessionCipher }>((resolve, reject) => {
+    const connection = new Promise<Link>((resolve, reject) => {
       const socket = this.open(this.url);
+      this.active = socket;
+      let receiveChain: Promise<unknown> = Promise.resolve();
       let keys: CryptoKeyPair | undefined;
       let phonePublic: Bytes | undefined;
       let cipher: SessionCipher | undefined;
-      let established = false;
+      let link: Link | undefined;
       const settleFailure = (reason: unknown) => {
-        if (!established) reject(reason);
+        clearTimeout(deadline);
+        // No effect once the session is established.
+        reject(reason);
         this.fail(socket, reason);
       };
+      // Covers opening and the handshake: the relay may accept the phone while the computer is gone.
+      const deadline = setTimeout(() => settleFailure(new RelayError("relay_closed")), this.timing.connect);
       socket.onopen = () => {
         void (async () => {
           keys = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
@@ -210,8 +291,10 @@ export class RelayTransport {
         })().catch(settleFailure);
       };
       socket.onmessage = (event) => {
+        if (link) link.lastFrame = Date.now();
         // Opening is asynchronous: chain it so frames are opened in counter order.
-        this.receiveChain = this.receiveChain.then(async () => {
+        receiveChain = receiveChain.then(async () => {
+          if (this.active !== socket) return;
           if (typeof event.data !== "string" || event.data.length > MAX_FRAME) throw new RelayError("relay_closed");
           const frame = JSON.parse(event.data) as { t?: string; e?: string; d?: string; code?: string };
           if (frame.t === "error") throw new RelayError(typeof frame.code === "string" ? frame.code : "relay_closed");
@@ -221,7 +304,14 @@ export class RelayTransport {
           }
           if (frame.t !== "m" || !cipher || typeof frame.d !== "string") throw new RelayError("relay_closed");
           const message = JSON.parse(decoder.decode(await cipher.open(b64uDecode(frame.d)))) as { t?: string; id?: number; s?: number; ct?: string; b?: string; st?: string; h?: Record<string, string> };
-          if (message.t === "ready" && !established) { established = true; resolve({ socket, cipher }); return; }
+          if (message.t === "ready" && !link) {
+            if (this.active !== socket) return;
+            clearTimeout(deadline);
+            link = { socket, cipher, sendChain: Promise.resolve(), lastFrame: Date.now() };
+            this.link = link;
+            resolve(link);
+            return;
+          }
           if (message.t !== "res" || typeof message.id !== "number" || typeof message.s !== "number" || typeof message.b !== "string") throw new RelayError("relay_closed");
           if (typeof message.st === "string") await this.store.setToken(message.st || null);
           const pending = this.pending.get(message.id);
@@ -230,7 +320,7 @@ export class RelayTransport {
         }).catch(settleFailure);
       };
       // Queue behind frames still being opened so a refusal code (e.g. desktop_offline) wins.
-      const closed = () => { this.receiveChain = this.receiveChain.then(() => settleFailure(new RelayError("relay_closed"))); };
+      const closed = () => { receiveChain = receiveChain.then(() => settleFailure(new RelayError("relay_closed"))); };
       socket.onerror = closed;
       socket.onclose = closed;
     });

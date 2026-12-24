@@ -15,13 +15,12 @@ use vibe_protocol::{
 
 const MAX_DETAILS: usize = 4;
 const MAX_SESSIONS: usize = 4096;
-/// One bounded read attempt, including the dedicated terminal reply RPC round trip.
-const READ_TIMEOUT: Duration = Duration::from_secs(1);
 /// First attempt after the terminal event, so a late transcript flush is already visible.
 const INITIAL_DELAY: Duration = Duration::from_millis(120);
 /// Recoverable-only retries; permanent rejections never wait again.
 const RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(300), Duration::from_millis(800)];
-/// Hard budget for preparing one batch of notifications.
+/// Hard budget for preparing one batch of notifications. A single read may use all of what is
+/// left: abandoning a slow read and starting it again only makes a busy computer slower (ADR0574).
 const PREPARE_BUDGET: Duration = Duration::from_secs(3);
 
 type ReplyFuture = Pin<Box<dyn Future<Output = ReplyRead> + Send>>;
@@ -312,7 +311,8 @@ async fn resolve_reply(context: &Context, read: ReplyReader, cancel: CancelCheck
         if cancel() {
             return Resolution::Cancelled;
         }
-        let outcome = tokio::time::timeout(READ_TIMEOUT, read(target.clone()))
+        let left = PREPARE_BUDGET.saturating_sub(started.elapsed());
+        let outcome = tokio::time::timeout(left, read(target.clone()))
             .await
             .unwrap_or(ReplyRead::Unavailable);
         match outcome {

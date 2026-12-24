@@ -50,6 +50,8 @@ const WAIT_STEP: Duration = Duration::from_millis(50);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Command {
     Abort,
+    /// ADR0577: compact the context of an idle session.
+    Compact,
     Message(String),
     /// ADR0397: text (may be empty) with images staged as private files.
     MessageWithImages {
@@ -316,6 +318,7 @@ impl ServiceState {
         pending.phase = Phase::Claimed;
         Ok(match &pending.command {
             Command::Abort => json!({"id": pending.id, "kind": "abort"}),
+            Command::Compact => json!({"id": pending.id, "kind": "compact"}),
             Command::Message(text) => json!({"id": pending.id, "kind": "message", "text": text}),
             Command::MessageWithImages { text, images } => json!({
                 "id": pending.id, "kind": "message", "text": text,
@@ -367,7 +370,7 @@ impl ServiceState {
             Command::MessageWithImages { text, images } => {
                 images.is_empty() || images.len() > 4 || text.len() > MAX_COMMAND_TEXT
             }
-            Command::Abort => false,
+            Command::Abort | Command::Compact => false,
         };
         if invalid {
             return Err(crate::invalid_request("pi command text is invalid"));
@@ -522,6 +525,32 @@ impl ServiceState {
             }
             tokio::time::sleep(WAIT_STEP * 3).await;
         }
+    }
+
+    /// ADR0577: asks an idle pi to compact. The watch is pinned before anything is delivered;
+    /// a refusal is a definite "not compacted".
+    pub(crate) async fn compact_pi_conversation(
+        &self,
+        session: &ToolSessionId,
+    ) -> Result<Option<vibe_integrations::CompactionWatch>, ApiError> {
+        let (id, live) = self.live_pi_session(session).await?;
+        if Self::pi_send_unavailable(&live).is_some() {
+            return Err(unavailable());
+        }
+        let watch = vibe_integrations::CompactionWatch::in_file(
+            vibe_protocol::ToolKind::Pi,
+            live.file.path.clone(),
+        )
+        .map_err(|_| unavailable())?;
+        Ok(
+            match self
+                .deliver_pi_command(id, live.process, Command::Compact)
+                .await?
+            {
+                Delivery::Done => Some(watch),
+                Delivery::Refused => None,
+            },
+        )
     }
 
     /// ADR0393: why a live pi session cannot take a message now, or `None` when it can.

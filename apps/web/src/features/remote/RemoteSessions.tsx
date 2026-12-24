@@ -13,6 +13,7 @@ import { ReadPoller } from "../../lib/readPoller";
 import { mergeHistory, mergeLatestRead, MAX_LOADED_MESSAGES } from "./remoteHistory";
 import { RemoteImageStore, prepareImage, MAX_TOTAL_IMAGE_BYTES } from "./remoteImages";
 import { RemoteImagePreview } from "./RemoteImagePreview";
+import { appendPrompt, compactResultMessage, RemoteComposerMenu, type RemoteCompactResult } from "./RemoteComposerMenu";
 import { RemoteFileViewer } from "./RemoteFileViewer";
 import { localPathCandidates } from "../../components/localPaths";
 import { RemoteRecoveryStore } from "./remoteRecovery";
@@ -38,6 +39,9 @@ const IDLE_READ_INTERVAL_MS = 5000;
 /// After a send the native turn may not be marked in progress yet, so keep the fast cadence while
 /// the assistant is most likely answering.
 const SEND_FAST_WINDOW_MS = 30000;
+const COMPACT_POLL_MS = 3000;
+/// Slightly longer than the Service waits for the native result (ADR0577).
+const COMPACT_POLL_LIMIT_MS = 330_000;
 
 type RemoteDiagnostic = NonNullable<NonNullable<RemoteSessionRead["history"]>["diagnostics"]>[number];
 type RemoteTimelineItem = { kind: "message"; group: ReplyGroup } | { kind: "diagnostic"; diagnostic: RemoteDiagnostic };
@@ -129,9 +133,12 @@ export function RemoteSessions({ sessions, refresh, boostRefresh, onLogout, logo
     ]);
     boostRefresh?.(LAUNCH_SLOW_THRESHOLD_MS);
   };
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const [compacting, setCompacting] = useState<ReadonlySet<string>>(new Set());
   const [viewingPaths, setViewingPaths] = useState<string[] | null>(null);
   const activeDirectory = active?.working_directory;
-  useEffect(() => setViewingPaths(null), [active?.session_id]);
+  useEffect(() => { setViewingPaths(null); setMenuOpen(false); }, [active?.session_id]);
   const activeId = useRef<string | undefined>(undefined);
   activeId.current = active?.session_id;
   const sessionsRef = useRef(sessions);
@@ -269,7 +276,8 @@ export function RemoteSessions({ sessions, refresh, boostRefresh, onLogout, logo
   const tooLong = utf8Length(draft) > MAX_MESSAGE_BYTES;
   const sendCapable = conversation?.actions.send === true && !active?.stale;
   const imageCapable = record?.image_send === true && !!recoveryScope;
-  const canSend = sendCapable && !!record?.history && !readError && !sending && !interactionPending && !state.imageBusy && !state.preparingSend && (draft.trim().length > 0 || !!state.images?.length) && (!state.images?.length || imageCapable) && !tooLong;
+  const compactBusy = !!active && compacting.has(active.session_id);
+  const canSend = sendCapable && !compactBusy && !!record?.history && !readError && !sending && !interactionPending && !state.imageBusy && !state.preparingSend && (draft.trim().length > 0 || !!state.images?.length) && (!state.images?.length || imageCapable) && !tooLong;
   const eventFeedLive = useRef(liveEvents);
   eventFeedLive.current = liveEvents;
   const fastRefresh = useRef(false);
@@ -485,6 +493,42 @@ export function RemoteSessions({ sessions, refresh, boostRefresh, onLogout, logo
       if (mounted.current) announce(t("发送结果未确认，草稿已保留。"), "warning");
     }
   };
+  /** ADR0577: requested once; afterwards only the original operation is queried. */
+  const compactContext = async () => {
+    const target = active;
+    if (!target || compacting.has(target.session_id)) return;
+    const id = target.session_id;
+    const operationId = remoteOperationId();
+    setCompacting(old => new Set(old).add(id));
+    let state: RemoteCompactResult["state"] = "running";
+    try {
+      try {
+        state = (await remoteRequest<RemoteCompactResult>(sessionUri(target, "/compact"), { operation_id: operationId })).state;
+      } catch (reason) {
+        // A definite refusal ends here; a lost answer may still have started the compaction.
+        if (reason instanceof RemoteHttpError && reason.status < 500) {
+          if (mounted.current) announce(reason.status === 404 && !reason.code ? t("电脑端版本较旧，请更新后再压缩。") : remoteErrorMessage(reason), "warning");
+          return;
+        }
+        if (reason instanceof RemoteHttpError && reason.status === 501) {
+          if (mounted.current) announce(remoteErrorMessage(reason), "warning");
+          return;
+        }
+      }
+      if (state === "running" && mounted.current) announce(t("已开始压缩上下文。"));
+      const deadline = Date.now() + COMPACT_POLL_LIMIT_MS;
+      while (state === "running" && mounted.current) {
+        if (Date.now() >= deadline) { state = "unknown"; break; }
+        await new Promise(resolve => setTimeout(resolve, COMPACT_POLL_MS));
+        try { state = (await remoteRequest<RemoteCompactResult>(sessionUri(target, `/compact/${operationId}`))).state; } catch { /* Keep querying until the limit. */ }
+      }
+      if (!mounted.current || state === "running") return;
+      announce(compactResultMessage(state), state === "completed" ? undefined : "warning");
+      if (detailPoller.current?.id === id) void detailPoller.current.poller.refresh();
+    } finally {
+      if (mounted.current) setCompacting(old => { const next = new Set(old); next.delete(id); return next; });
+    }
+  };
   const stopReply = async () => {
     const target = active;
     const turn = conversation?.native_turn_id;
@@ -579,7 +623,7 @@ export function RemoteSessions({ sessions, refresh, boostRefresh, onLogout, logo
     {storageWarning}
     <header className="remote-chat-head">
       <button type="button" className="icon-button remote-chat-back" aria-label={t("返回会话列表")} onClick={close}><Icon name="arrow" /></button>
-      <span className="remote-chat-title"><strong>{remoteSessionTitle(active)}</strong><small>{toolLabel(active.tool)}{readError ? t("· 同步失败") : reading ? t("· 正在同步…") : t(" · 近实时同步")}</small></span>
+      <span className="remote-chat-title"><strong>{remoteSessionTitle(active)}</strong><small>{toolLabel(active.tool)}{compactBusy ? t("· 正在压缩上下文…") : readError ? t("· 同步失败") : reading ? t("· 正在同步…") : t(" · 近实时同步")}</small></span>
       <StatusPill status={conversationStatus((conversation ?? active).status)} />
       <IconButton
         icon="refresh"
@@ -637,10 +681,14 @@ export function RemoteSessions({ sessions, refresh, boostRefresh, onLogout, logo
     <RemoteImagePreview scope={recoveryScope} session={active.session_id} images={state.images} onRemove={state.imageBusy || state.preparingSend ? undefined : id => update(active.session_id, old => ({ ...old, images: old.images?.filter(image => image.id !== id), draftRevision: (old.draftRevision ?? 0) + 1 }))} />
     <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden aria-label={t("选择图片")} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ""; if (files.length) void selectImages(files); }} />
     <form className={`chat-composer${!sendCapable ? " is-disabled" : ""}`} aria-disabled={!sendCapable || undefined} onSubmit={(event) => { event.preventDefault(); void send(); }}>
-      <button type="button" className="icon-button" aria-label={t("添加图片")} title={t("添加图片")} disabled={!imageCapable || !sendCapable || state.imageBusy || state.preparingSend || (state.images?.length ?? 0) >= 4} onClick={() => fileInput.current?.click()}><span aria-hidden="true">＋</span></button>
+      <button type="button" className="icon-button" aria-label={t("更多功能")} title={t("更多功能")} aria-haspopup="dialog" disabled={!sendCapable || compactBusy || state.preparingSend} onClick={() => setMenuOpen(true)}><span aria-hidden="true">＋</span></button>
       <textarea ref={composer} aria-label={t("消息内容")} value={draft} maxLength={MAX_MESSAGE_BYTES} rows={1} placeholder={sendCapable ? t("输入消息…") : disabledComposerPlaceholder(active, conversation)} disabled={!sendCapable || state.preparingSend} onChange={(event) => { const value = event.target.value; update(active.session_id, (old) => ({ ...old, draft: value, draftRevision: (old.draftRevision ?? 0) + 1 })); }} />
       {running ? <button type="button" className="chat-send chat-stop" aria-label={t("停止回复并关闭守护")} title={conversation?.actions.stop ? t("停止回复并关闭守护") : t("当前工具暂不支持远程停止，请在电脑端中断")} aria-busy={stop?.phase === "stopping"} disabled={!canStop} onClick={() => void stopReply()}><span aria-hidden="true" className="stop-square" /></button> : null}
       <button type="submit" className="chat-send" aria-label={t("发送")} aria-busy={sending} disabled={!canSend}><Icon name="send" /></button>
     </form>
+    {menuOpen ? <RemoteComposerMenu session={{ ...active, ...conversation, embedded_terminal: active.embedded_terminal, stale: active.stale }} hasMessages={!!record?.history?.messages.length}
+      imageDisabled={!imageCapable || !sendCapable || !!state.imageBusy || (state.images?.length ?? 0) >= 4} onClose={closeMenu} onImage={() => fileInput.current?.click()}
+      onPrompt={text => { update(active.session_id, old => ({ ...old, draft: appendPrompt(old.draft, text), draftRevision: (old.draftRevision ?? 0) + 1 })); composer.current?.focus(); }}
+      onCompact={() => void compactContext()} /> : null}
   </section>;
 }

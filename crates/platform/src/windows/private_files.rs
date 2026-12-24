@@ -31,7 +31,7 @@ impl Drop for Allocation {
     }
 }
 #[allow(unsafe_code)]
-fn sid_text(sid: PSID) -> Result<String, PlatformError> {
+pub(super) fn sid_text(sid: PSID) -> Result<String, PlatformError> {
     let mut text = ptr::null_mut();
     // SAFETY: SID belongs to a live descriptor; output is owned and released below.
     if unsafe { ConvertSidToStringSidW(sid, &raw mut text) } == 0 {

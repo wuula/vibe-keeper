@@ -511,8 +511,28 @@ async fn a_slow_reader_stays_inside_the_hard_preparation_budget() {
         .prepare(read, never_cancelled(), Locale::ZhCn)
         .await;
     assert!(started.elapsed() <= PREPARE_BUDGET);
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(batch.reasons, vec![TerminalReplyReason::Deadline]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_long_session_read_on_a_busy_computer_still_delivers_the_reply() {
+    let conversation = summary(ToolKind::Claude, 1, "/work/vibe-keeper");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counter = calls.clone();
+    let read: ReplyReader = Arc::new(move |_| {
+        counter.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async {
+            tokio::time::sleep(Duration::from_millis(2500)).await;
+            ReplyRead::terminal(confirmed("reply-1", "最终回复。"))
+        })
+    });
+    let batch = pending(&conversation)
+        .prepare(read, never_cancelled(), Locale::ZhCn)
+        .await;
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert!(batch.reasons.is_empty());
+    assert_eq!(batch.notifications[0].body, "/work/vibe-keeper\n最终回复。");
 }
 
 #[tokio::test(start_paused = true)]

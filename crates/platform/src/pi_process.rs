@@ -17,12 +17,9 @@ pub async fn interactive_agy_processes(
             .await
             .map_err(|_| PlatformError::unavailable("inspect agy processes"))?
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     {
-        let _ = min_age;
-        Err(PlatformError::unavailable(
-            "agy process inspection unavailable",
-        ))
+        crate::windows::interactive_tool(vibe_protocol::ToolKind::Antigravity, min_age).await
     }
 }
 
@@ -40,12 +37,9 @@ pub async fn interactive_pi_processes(
             .await
             .map_err(|_| PlatformError::unavailable("inspect pi processes"))?
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     {
-        let _ = min_age;
-        Err(PlatformError::unavailable(
-            "pi process inspection unavailable",
-        ))
+        crate::windows::interactive_tool(vibe_protocol::ToolKind::Pi, min_age).await
     }
 }
 

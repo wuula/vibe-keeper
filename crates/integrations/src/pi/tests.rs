@@ -652,3 +652,52 @@ fn pi_presence_record_session_cwd_and_cache_work_safely() {
     fs::write(&lock_path, serde_json::to_vec(&record).unwrap()).unwrap();
     assert_eq!(read_pi_presence_record(&lock_path), Some(record));
 }
+
+#[test]
+fn recent_records_name_the_same_final_reply_as_the_full_branch() {
+    let directory = tempfile::tempdir().unwrap();
+    let id = Uuid::new_v4();
+    let file = PiSessionFile {
+        session_id: id,
+        path: directory.path().join(format!("t_{id}.jsonl")),
+    };
+    let entry = |id: &str, parent: Option<&str>, role: &str, text: &str| {
+        serde_json::json!({"type":"message","id":id,"parentId":parent,
+            "message":{"role":role,"content":[{"type":"text","text":text}]}})
+        .to_string()
+    };
+    let padding = "x".repeat(1024 * 1024);
+    let mut lines = vec![
+        serde_json::json!({"type":"session","id":id,"cwd":"/work"}).to_string(),
+        entry("q1", None, "user", "first question"),
+        entry("r1", Some("q1"), "assistant", "first answer"),
+    ];
+    let mut parent = "r1".to_owned();
+    for index in 0..4 {
+        let next = format!("t{index}");
+        lines.push(entry(&next, Some(&parent), "toolResult", &padding));
+        parent = next;
+    }
+    lines.push(entry("q2", Some(&parent), "user", "second question"));
+    // An abandoned branch right before the reply must stay hidden in both reads.
+    lines.push(entry("old", Some("q2"), "assistant", "abandoned answer"));
+    lines.push(entry("r2", Some("q2"), "assistant", "final answer"));
+    fs::write(&file.path, lines.join("\n") + "\n").unwrap();
+
+    let full = read_pi_session(&file).unwrap().history;
+    let recent = read_recent_pi_session(&file).unwrap().history;
+    assert!(!full.truncated);
+    assert_eq!(full.messages.len(), 4);
+    assert!(recent.truncated);
+    assert_eq!(recent.messages, full.messages[2..]);
+    assert_eq!(recent.messages[1].text, "final answer");
+
+    let foreign = PiSessionFile {
+        session_id: Uuid::new_v4(),
+        ..file
+    };
+    assert_eq!(
+        read_recent_pi_session(&foreign),
+        Err(PiError::InvalidHeader)
+    );
+}

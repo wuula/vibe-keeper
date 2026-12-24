@@ -10,13 +10,14 @@ pub mod relay;
 
 pub use contract::{
     PairDeviceRequest, PairDeviceResponse, RemoteBindScope, RemoteClientMessage,
-    RemoteConversationRead, RemoteDeviceResponse, RemoteDeviceState, RemoteErrorBody,
-    RemoteErrorResponse, RemoteFileChunk, RemoteFileKind, RemoteFileLocateRequest,
+    RemoteCompactState, RemoteConversationRead, RemoteDeviceResponse, RemoteDeviceState,
+    RemoteErrorBody, RemoteErrorResponse, RemoteFileChunk, RemoteFileKind, RemoteFileLocateRequest,
     RemoteFileLocation, RemoteFileView, RemoteImageMessageRequest, RemoteInputAcknowledgement,
     RemoteInputAcknowledgementKind, RemoteReadyKind, RemoteSessionCloseRequest,
-    RemoteSessionCloseResult, RemoteSessionGuardRequest, RemoteSessionGuardResult,
-    RemoteSessionMessageRequest, RemoteSessionStopRequest, RemoteSessionSwitchRequest,
-    RemoteSocketReady, RemoteStatusResponse, RevokeDeviceRequest,
+    RemoteSessionCloseResult, RemoteSessionCompactRequest, RemoteSessionCompactResult,
+    RemoteSessionGuardRequest, RemoteSessionGuardResult, RemoteSessionMessageRequest,
+    RemoteSessionStopRequest, RemoteSessionSwitchRequest, RemoteSocketReady, RemoteStatusResponse,
+    RevokeDeviceRequest,
 };
 pub use flow::{FlowError, OutputFrame, RemoteFlowController, ResumeState};
 pub use gateway::{

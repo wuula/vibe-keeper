@@ -444,6 +444,21 @@ impl CodexAdapter {
             .find(|session| &session.id == id))
     }
 
+    /// Like [`Self::read_session`], but only scans the newest records (ADR0574). Message identities
+    /// equal those of the full read; a caller that needs older records must fall back to it.
+    ///
+    /// # Errors
+    /// Same as [`Self::read_session`].
+    pub fn read_recent_session(
+        &self,
+        id: &ToolSessionId,
+    ) -> Result<Option<CodexSessionSummary>, CodexError> {
+        Ok(self
+            .discover_matching(DiscoveryScope::Recent(id))?
+            .into_iter()
+            .find(|session| &session.id == id))
+    }
+
     /// Pins all exact session segments, including bytes outside the visible history window.
     /// # Errors
     /// Rejects a foreign Home, missing records and unsafe or unstable metadata.
@@ -575,8 +590,8 @@ impl CodexAdapter {
         collect_jsonl_files(&root, 0, &mut visited, &mut paths, &mut directories)
             .map_err(|_| E::Unavailable)?;
         paths.retain(|p| native_id_from_file(p) == Some(session.native_id));
-        let (budgets, errors) =
-            Self::segment_budgets(&paths, Some(id)).map_err(|_| E::Unavailable)?;
+        let (budgets, errors) = Self::segment_budgets(&paths, Some(id), MAX_SESSION_FILE)
+            .map_err(|_| E::Unavailable)?;
         if !errors.is_empty() {
             return Err(E::Unavailable);
         }
@@ -620,7 +635,7 @@ impl CodexAdapter {
         scope: DiscoveryScope<'_>,
     ) -> Result<Vec<CodexSessionSummary>, CodexError> {
         let history_id = match scope {
-            DiscoveryScope::History(id) => Some(id),
+            DiscoveryScope::History(id) | DiscoveryScope::Recent(id) => Some(id),
             DiscoveryScope::All | DiscoveryScope::Active(_) => None,
         };
         let sessions_root = self.home.join("sessions");
@@ -650,7 +665,15 @@ impl CodexAdapter {
             .into_iter()
             .filter(|file| scope.selects(file))
             .collect::<Vec<_>>();
-        let (budgets, mut header_errors) = Self::segment_budgets(&files, history_id)?;
+        let (budgets, mut header_errors) = Self::segment_budgets(
+            &files,
+            history_id,
+            if matches!(scope, DiscoveryScope::Recent(_)) {
+                crate::jsonl::RECENT_BUDGET
+            } else {
+                MAX_SESSION_FILE
+            },
+        )?;
 
         let home_digest = home_digest(&self.home);
         let mut rollouts = Vec::with_capacity(scope.capacity_hint(files.len()));
@@ -716,6 +739,7 @@ impl CodexAdapter {
     fn segment_budgets(
         files: &[PathBuf],
         history_id: Option<&ToolSessionId>,
+        total: u64,
     ) -> Result<SegmentBudgetPlan, CodexError> {
         let mut budgets = HashMap::new();
         let mut header_errors = HashMap::new();
@@ -740,7 +764,10 @@ impl CodexAdapter {
             .iter()
             .map(|(_, _, size)| *size)
             .collect::<Vec<_>>();
-        for ((file, _, _), budget) in candidates.into_iter().zip(allocate_segment_budgets(&sizes)) {
+        for ((file, _, _), budget) in candidates
+            .into_iter()
+            .zip(allocate_segment_budgets(&sizes, total))
+        {
             budgets.insert(file, budget);
         }
         Ok((budgets, header_errors))
@@ -1187,6 +1214,8 @@ enum DiscoveryScope<'a> {
     All,
     /// Only the file that carries the requested history identity.
     History(&'a ToolSessionId),
+    /// The same file, limited to its newest records.
+    Recent(&'a ToolSessionId),
     /// Only files whose native ID a live tool identity already confirmed.
     Active(&'a HashSet<Uuid>),
 }
@@ -1196,7 +1225,7 @@ impl DiscoveryScope<'_> {
     fn selects(self, file: &Path) -> bool {
         match self {
             Self::All => true,
-            Self::History(id) => {
+            Self::History(id) | Self::Recent(id) => {
                 let native = id
                     .as_str()
                     .rsplit(':')
@@ -1213,7 +1242,7 @@ impl DiscoveryScope<'_> {
     /// Bounds the upfront summary allocation by the sessions this scope can return.
     fn capacity_hint(self, files: usize) -> usize {
         match self {
-            Self::All | Self::History(_) => files,
+            Self::All | Self::History(_) | Self::Recent(_) => files,
             Self::Active(active) => files.min(active.len()),
         }
     }
@@ -1335,9 +1364,9 @@ fn resolve_import_record(
 /// Allocates the shared body budget newest-first, so the segment holding the most recent reply
 /// keeps its full tail before older segments receive anything. `sizes` is ordered oldest to
 /// newest; every segment still receives enough bytes to validate its identity header.
-fn allocate_segment_budgets(sizes: &[u64]) -> Vec<u64> {
+fn allocate_segment_budgets(sizes: &[u64], total: u64) -> Vec<u64> {
     let mut budgets = vec![0_u64; sizes.len()];
-    let mut remaining = MAX_SESSION_FILE;
+    let mut remaining = total;
     for index in (0..sizes.len()).rev() {
         let budget = sizes[index].min(remaining).max(MIN_SEGMENT_BUDGET);
         budgets[index] = budget;
@@ -2259,14 +2288,18 @@ mod tests {
 
     #[test]
     fn segment_budget_allocation_favours_the_newest_segment() {
-        assert_eq!(allocate_segment_budgets(&[]), Vec::<u64>::new());
+        assert_eq!(
+            allocate_segment_budgets(&[], MAX_SESSION_FILE),
+            Vec::<u64>::new()
+        );
         // Oldest 20 MiB, newest 16 MiB: the newest keeps the whole shared budget; the older
         // segment still receives the identity-header floor.
-        let budgets = allocate_segment_budgets(&[20 * 1024 * 1024, 16 * 1024 * 1024]);
+        let budgets =
+            allocate_segment_budgets(&[20 * 1024 * 1024, 16 * 1024 * 1024], MAX_SESSION_FILE);
         assert_eq!(budgets[1], MAX_SESSION_FILE);
         assert_eq!(budgets[0], MIN_SEGMENT_BUDGET);
         // Two small segments both fit under the shared budget and stay complete.
-        let budgets = allocate_segment_budgets(&[1024 * 1024, 1024 * 1024]);
+        let budgets = allocate_segment_budgets(&[1024 * 1024, 1024 * 1024], MAX_SESSION_FILE);
         assert_eq!(budgets, vec![1024 * 1024, 1024 * 1024]);
     }
 

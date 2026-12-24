@@ -5,7 +5,12 @@
 //! the gateway branch whose Host/Origin are the relay's, so pairing, device authentication,
 //! revocation and operation receipts are exactly the gateway's. No local port is opened.
 
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, UdpSocket},
+    sync::Arc,
+    time::{Duration, SystemTime},
+};
 
 use axum::{
     Router,
@@ -16,7 +21,10 @@ use base64::{
     Engine as _, engine::general_purpose::STANDARD, engine::general_purpose::URL_SAFE_NO_PAD,
 };
 use futures_util::{SinkExt, StreamExt};
-use tokio::sync::{mpsc, watch};
+use tokio::{
+    sync::{Notify, mpsc, watch},
+    time::Instant,
+};
 use tokio_tungstenite::tungstenite::{self, Message, client::IntoClientRequest};
 use tower::ServiceExt as _;
 use zeroize::Zeroizing;
@@ -33,10 +41,98 @@ const MAX_RESPONSE_BODY: usize = 16 * 1024 * 1024;
 const MAX_PHONE_CONNECTIONS: usize = 64;
 const MAX_IN_FLIGHT_PER_PHONE: usize = 16;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-const KEEPALIVE: Duration = Duration::from_secs(25);
-const MAX_BACKOFF: Duration = Duration::from_secs(60);
+/// ADR0576: the relay answers protocol pings itself (without waking the Durable Object), so a
+/// connection that stays silent past `idle` is dead even while the OS still considers it open.
+const TIMING: Timing = Timing {
+    keepalive: Duration::from_secs(15),
+    idle: Duration::from_secs(45),
+    probe: Duration::from_secs(5),
+    watch: Duration::from_secs(5),
+};
+/// A gap between two watch ticks this much longer than the tick means the computer slept.
+const SUSPEND_SLACK: Duration = Duration::from_secs(10);
+const WRITER_DRAIN: Duration = Duration::from_secs(2);
+const MAX_OFFLINE_BACKOFF: Duration = Duration::from_secs(15);
+const UNAUTHORIZED_BACKOFF: Duration = Duration::from_secs(60);
 /// Response headers the web app reads; everything else stays inside the Service.
 const FORWARDED_HEADERS: [&str; 1] = ["x-vibe-device-scope"];
+
+#[derive(Debug, Clone, Copy)]
+struct Timing {
+    /// Ping interval.
+    keepalive: Duration,
+    /// Longest silence tolerated from the relay.
+    idle: Duration,
+    /// Longest silence tolerated after the computer woke or changed networks.
+    probe: Duration,
+    /// How often sleep and network changes are looked for.
+    watch: Duration,
+}
+
+/// Notices that the computer slept or moved to another network, from the wall clock and the
+/// local address of the default route. Needs no OS-specific API and sends no packets.
+struct HostWatch {
+    every: Duration,
+    ticks: tokio::time::Interval,
+    last: SystemTime,
+    route: Option<IpAddr>,
+}
+
+impl HostWatch {
+    fn new(every: Duration) -> Self {
+        let mut ticks = tokio::time::interval_at(Instant::now() + every, every);
+        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        Self {
+            every,
+            ticks,
+            last: SystemTime::now(),
+            route: route_source(),
+        }
+    }
+
+    /// Time spent not watching (e.g. while dialing) is not sleep.
+    fn restart_clock(&mut self) {
+        self.last = SystemTime::now();
+    }
+
+    /// Resolves once the computer woke from sleep or its default route changed. Cancel-safe.
+    async fn changed(&mut self) {
+        loop {
+            self.ticks.tick().await;
+            let now = SystemTime::now();
+            let slept = now
+                .duration_since(self.last)
+                .is_ok_and(|elapsed| elapsed > self.every + SUSPEND_SLACK);
+            self.last = now;
+            let route = route_source();
+            let moved = route != self.route;
+            self.route = route;
+            if slept || moved {
+                return;
+            }
+        }
+    }
+}
+
+/// The local address the OS would use for outbound traffic. Connecting a UDP socket only performs
+/// the route lookup; the destinations are documentation addresses (RFC 5737 / RFC 3849).
+fn route_source() -> Option<IpAddr> {
+    let source = |local: IpAddr, remote: IpAddr| {
+        let socket = UdpSocket::bind((local, 0)).ok()?;
+        socket.connect((remote, 9)).ok()?;
+        Some(socket.local_addr().ok()?.ip())
+    };
+    source(
+        Ipv4Addr::UNSPECIFIED.into(),
+        Ipv4Addr::new(192, 0, 2, 1).into(),
+    )
+    .or_else(|| {
+        source(
+            Ipv6Addr::UNSPECIFIED.into(),
+            Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1).into(),
+        )
+    })
+}
 
 /// Observable connection state for `access.status`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,6 +216,7 @@ pub struct RelayClient {
     endpoint: RelayEndpoint,
     context: Arc<Context>,
     status: watch::Sender<RelayState>,
+    timing: Timing,
 }
 
 struct Context {
@@ -154,6 +251,7 @@ impl RelayClient {
             }),
             endpoint,
             status: watch::channel(RelayState::Stopped).0,
+            timing: TIMING,
         }
     }
 
@@ -163,13 +261,15 @@ impl RelayClient {
     }
 
     /// Runs until `shutdown` becomes true. Never returns an error: failures are reported through
-    /// [`RelayClient::status`] and retried with exponential backoff.
+    /// [`RelayClient::status`] and retried with exponential backoff, or at once when the computer
+    /// wakes or changes networks (ADR0576).
     pub async fn run(self, mut shutdown: watch::Receiver<bool>) {
         let mut backoff = Duration::from_secs(1);
+        let mut host = HostWatch::new(self.timing.watch);
         while !*shutdown.borrow() {
             self.status.send_replace(RelayState::Connecting);
             let outcome = tokio::select! {
-                outcome = self.connect_once() => outcome,
+                outcome = self.connect_once(&mut host) => outcome,
                 _ = shutdown.changed() => break,
             };
             let delay = match outcome {
@@ -181,23 +281,25 @@ impl RelayClient {
                 Err(state) => {
                     self.status.send_replace(state);
                     let delay = if state == RelayState::Unauthorized {
-                        MAX_BACKOFF
+                        UNAUTHORIZED_BACKOFF
                     } else {
                         backoff
                     };
-                    backoff = (backoff * 2).min(MAX_BACKOFF);
+                    backoff = (backoff * 2).min(MAX_OFFLINE_BACKOFF);
                     delay
                 }
             };
+            host.restart_clock();
             tokio::select! {
                 () = tokio::time::sleep(delay) => {}
+                () = host.changed() => backoff = Duration::from_secs(1),
                 _ = shutdown.changed() => break,
             }
         }
         self.status.send_replace(RelayState::Stopped);
     }
 
-    async fn connect_once(&self) -> Result<(), RelayState> {
+    async fn connect_once(&self, host: &mut HostWatch) -> Result<(), RelayState> {
         let mut request = self
             .endpoint
             .url
@@ -237,7 +339,7 @@ impl RelayClient {
             _ => RelayState::Offline,
         })?;
         self.status.send_replace(RelayState::Connected);
-        serve(socket, Arc::clone(&self.context)).await;
+        serve(socket, Arc::clone(&self.context), self.timing, host).await;
         Ok(())
     }
 }
@@ -310,14 +412,21 @@ async fn proxy_tunnel(
     Ok(stream)
 }
 
-async fn serve<S>(socket: tokio_tungstenite::WebSocketStream<S>, context: Arc<Context>)
-where
+/// Runs one established connection until it closes or stops answering.
+async fn serve<S>(
+    socket: tokio_tungstenite::WebSocketStream<S>,
+    context: Arc<Context>,
+    timing: Timing,
+    host: &mut HostWatch,
+) where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
     let (mut sink, mut stream) = socket.split();
     let (outgoing, mut outgoing_rx) = mpsc::channel::<RelayOutbound>(256);
-    let writer = tokio::spawn(async move {
-        let mut keepalive = tokio::time::interval(KEEPALIVE);
+    let probe = Arc::new(Notify::new());
+    let probed = Arc::clone(&probe);
+    let mut writer = tokio::spawn(async move {
+        let mut keepalive = tokio::time::interval(timing.keepalive);
         keepalive.tick().await;
         loop {
             tokio::select! {
@@ -329,13 +438,29 @@ where
                 _ = keepalive.tick() => {
                     if sink.send(Message::Ping(Vec::new().into())).await.is_err() { break; }
                 }
+                () = probed.notified() => {
+                    if sink.send(Message::Ping(Vec::new().into())).await.is_err() { break; }
+                }
             }
         }
         let _ = sink.close().await;
     });
     let mut phones: HashMap<u32, mpsc::Sender<String>> = HashMap::new();
-    while let Some(message) = stream.next().await {
-        let Ok(message) = message else { break };
+    host.restart_clock();
+    let mut deadline = Instant::now() + timing.idle;
+    loop {
+        let message = tokio::select! {
+            message = stream.next() => message,
+            () = tokio::time::sleep_until(deadline) => break,
+            () = host.changed() => {
+                probe.notify_one();
+                deadline = deadline.min(Instant::now() + timing.probe);
+                continue;
+            }
+        };
+        let Some(Ok(message)) = message else { break };
+        // Any frame, including the pong for our ping, proves the relay is still there.
+        deadline = Instant::now() + timing.idle;
         let text = match message {
             Message::Text(text) => text,
             Message::Close(_) => break,
@@ -374,7 +499,13 @@ where
     }
     drop(phones);
     drop(outgoing);
-    let _ = writer.await;
+    // A dead connection may never accept the remaining bytes; do not let it delay the redial.
+    if tokio::time::timeout(WRITER_DRAIN, &mut writer)
+        .await
+        .is_err()
+    {
+        writer.abort();
+    }
 }
 
 fn asset(context: &Context, request: u32, path: &str, accepts_gzip: bool) -> RelayOutbound {

@@ -427,7 +427,7 @@ impl ServiceState {
 
     async fn agy_hooks_supported_for(&self, directory: &Path) -> bool {
         if vibe_platform::agy_hook_command(
-            Path::new("/vibe-keeper"),
+            &self.state_root.join("vibe-keeper"),
             &vibe_integrations::AGY_HOOK_COMMAND,
         )
         .is_none()
