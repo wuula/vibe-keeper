@@ -32,7 +32,7 @@ try {
   await page.getByRole("button", { name: "配对并连接" }).click();
   // The page only exposes AI sessions; the authenticated terminal transport is covered by the Rust
   // WebSocket assertions in this same test, so the browser smoke never consumes terminal output.
-  await page.getByRole("heading", { name: "你的 AI 会话。" }).waitFor();
+  await page.getByRole("region", { name: "AI 会话列表" }).waitFor();
   if (await page.getByRole("textbox", { name: "远程终端输入" }).count() !== 0) throw new Error("remote page still exposes the terminal view");
   const sessions = await page.request.get(`${origin}/v1/sessions`);
   if (!sessions.ok() || sessions.headers()["cache-control"] !== "no-store") throw new Error("session response security failed");
@@ -40,6 +40,7 @@ try {
   if (!cookies.some((cookie) => cookie.name === "vibe_device" && cookie.httpOnly && cookie.sameSite === "Strict" && (!certificate || cookie.secure))) throw new Error("missing protected device cookie");
   await mkdir(resolve(root, "apps/web/test-results"), { recursive: true });
   await page.screenshot({ path: resolve(root, "apps/web/test-results/real-remote-browser.png"), fullPage: true });
+  await page.getByRole("button", { name: "更多操作" }).click();
   await page.getByRole("button", { name: "退出此设备" }).click();
   await page.getByRole("heading", { name: "连接你的工作空间" }).waitFor();
   if ((await page.request.get(`${origin}/v1/sessions`)).status() !== 401) throw new Error("logout did not revoke browser session access");

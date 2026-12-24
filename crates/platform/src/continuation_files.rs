@@ -60,7 +60,7 @@ pub fn stage_claude_import_source(
     }
     let directory = builder.tempdir_in(root).map_err(|_| unavailable())?;
     #[cfg(target_os = "windows")]
-    crate::model_config_files::windows_acl(directory.path(), true)?;
+    crate::windows::private_files::secure_directory(directory.path())?;
     private_directory(directory.path())?;
     let mut folder = directory.path().to_path_buf();
     for component in [".claude", "projects", "vibe-selected"] {
@@ -220,7 +220,7 @@ pub fn stage_continuation_snapshot(
     }
     let mut file = options.open(&path).map_err(|_| unavailable())?;
     #[cfg(target_os = "windows")]
-    super::model_config_files::windows_acl(&path, false)?;
+    crate::windows::private_files::claim_from_administrators(&path)?;
     verify_private(&path, false)?;
     file.write_all(bytes)
         .and_then(|()| file.sync_all())
@@ -264,7 +264,7 @@ fn verify_snapshot(root: &Path, path: &Path) -> Result<(), PlatformError> {
         return Err(unavailable());
     }
     #[cfg(target_os = "windows")]
-    super::model_config_files::windows_acl(path, false)?;
+    crate::windows::private_files::check(path)?;
     Ok(())
 }
 /// Returns private snapshot identities and creation times, without reading history bytes.

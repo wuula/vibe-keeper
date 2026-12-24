@@ -32,9 +32,23 @@ fn git(repo: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap().trim().into()
 }
 
+/// Repository settings that win over the machine's own Git config, which the service honours.
+fn pin_config(path: &Path) {
+    for (key, value) in [
+        ("user.name", "Fixture"),
+        ("user.email", "fixture@example.invalid"),
+        ("core.autocrlf", "false"),
+        ("commit.gpgSign", "false"),
+        ("tag.gpgSign", "false"),
+    ] {
+        git(path, &["config", key, value]);
+    }
+}
+
 fn init(path: &Path) {
     std::fs::create_dir_all(path).unwrap();
     git(path, &["init", "-q"]);
+    pin_config(path);
     std::fs::write(path.join("tracked.txt"), "one\n").unwrap();
     git(path, &["add", "."]);
     git(path, &["commit", "-q", "-m", "first"]);
@@ -2233,9 +2247,11 @@ async fn fetch_pull_push_with_a_local_bare_remote() {
     git(&base, &["clone", "-q", "--bare", "seed", "remote.git"]);
     git(&base, &["clone", "-q", "remote.git", "a"]);
     git(&base, &["clone", "-q", "remote.git", "b"]);
-    let root = add_root(state, &base.join("a")).await;
     let a = base.join("a");
     let b = base.join("b");
+    pin_config(&a);
+    pin_config(&b);
+    let root = add_root(state, &a).await;
     assert_eq!(
         state.git_remotes(&target(root, "")).await.unwrap().names,
         ["origin"]

@@ -404,7 +404,7 @@ pub(crate) fn verify_private(path: &Path, directory: bool) -> Result<(), Platfor
     #[cfg(not(unix))]
     verify_real(path, directory)?;
     #[cfg(target_os = "windows")]
-    windows_acl(path, false)?;
+    crate::windows::private_files::check(path).map_err(|_| unsafe_config())?;
     Ok(())
 }
 
@@ -434,7 +434,7 @@ pub(crate) fn private_directory(path: &Path) -> Result<(), PlatformError> {
     match builder.create(path) {
         Ok(()) => {
             #[cfg(target_os = "windows")]
-            windows_acl(path, true)?;
+            crate::windows::private_files::secure_directory(path).map_err(|_| unsafe_config())?;
         }
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
         Err(_) => return Err(unsafe_config()),
@@ -456,7 +456,8 @@ pub(crate) fn write_new(path: &Path, config: &str) -> Result<(), PlatformError> 
     let mut file = options.open(path).map_err(|_| unsafe_config())?;
     let result = (|| {
         #[cfg(target_os = "windows")]
-        crate::windows::private_files::claim_from_administrators(path)?;
+        crate::windows::private_files::claim_from_administrators(path)
+            .map_err(|_| unsafe_config())?;
         verify_private(path, false)?;
         file.write_all(config.as_bytes())
             .and_then(|()| file.sync_all())
@@ -505,49 +506,6 @@ pub(crate) fn read_private(path: &Path) -> Result<String, PlatformError> {
         return Err(unsafe_config());
     }
     String::from_utf8(bytes).map_err(|_| unsafe_config())
-}
-
-#[cfg(target_os = "windows")]
-pub(crate) fn windows_acl(path: &Path, create: bool) -> Result<(), PlatformError> {
-    use base64::Engine;
-    let path = path.to_str().ok_or_else(unsafe_config)?.replace('\'', "''");
-    let prefix = format!(
-        "$ErrorActionPreference='Stop'; $p='{path}'; $sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User;"
-    );
-    let body = if create {
-        "$a=New-Object System.Security.AccessControl.DirectorySecurity; $a.SetOwner($sid); $a.SetAccessRuleProtection($true,$false); foreach($s in @($sid,[System.Security.Principal.SecurityIdentifier]::new('S-1-5-18'))){ $r=[System.Security.AccessControl.FileSystemAccessRule]::new($s,'FullControl','ContainerInherit,ObjectInherit','None','Allow'); $a.AddAccessRule($r) }; Set-Acl -LiteralPath $p -AclObject $a;"
-    } else {
-        "$a=Get-Acl -LiteralPath $p; if($a.GetOwner([System.Security.Principal.SecurityIdentifier]).Value -ne $sid.Value){exit 2}; $ok=$false; foreach($r in $a.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier])){ if($r.AccessControlType -eq 'Allow'){if($r.IdentityReference.Value -notin @($sid.Value,'S-1-5-18')){exit 2}; if($r.IdentityReference.Value -eq $sid.Value){$ok=$true}} }; if(-not $ok){exit 2};"
-    };
-    let script = format!("{prefix}{body}");
-    let encoded = base64::engine::general_purpose::STANDARD.encode(
-        script
-            .encode_utf16()
-            .flat_map(u16::to_le_bytes)
-            .collect::<Vec<_>>(),
-    );
-    let executable = PathBuf::from(std::env::var_os("SystemRoot").ok_or_else(unsafe_config)?)
-        .join("System32/WindowsPowerShell/v1.0/powershell.exe");
-    let mut command = std::process::Command::new(executable);
-    crate::configure_background_command(&mut command);
-    let status = command
-        .args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-EncodedCommand",
-            &encoded,
-        ])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .map_err(|_| unsafe_config())?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(unsafe_config())
-    }
 }
 
 #[cfg(test)]

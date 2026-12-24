@@ -469,6 +469,9 @@ pub fn acquire_presence_lock(
     if meta.file_type().is_symlink() || !meta.is_file() {
         return Err(invalid());
     }
+    // Windows locks are mandatory and would keep the service from reading the record; the share
+    // mode above already keeps every other writer out while this handle is open.
+    #[cfg(unix)]
     file.try_lock().map_err(|_| invalid())?;
     file.set_len(0).map_err(|_| invalid())?;
     file.seek(SeekFrom::Start(0)).map_err(|_| invalid())?;
