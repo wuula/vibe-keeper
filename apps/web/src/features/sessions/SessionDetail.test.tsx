@@ -267,6 +267,8 @@ test("ADR0503 scrolling up keeps the newest answer expanded and unchanged polls 
   read.mockResolvedValue(payload);
   await render(<SessionDetail session={session("s1")} announce={() => undefined} />);
   const log = container.querySelector<HTMLDivElement>(".conversation")!;
+  // Let the initial "settle at the bottom" frame run first; on a slow machine it lands later.
+  await act(async () => { await new Promise(done => requestAnimationFrame(done)); });
   Object.defineProperty(log, "scrollHeight", { value: 1600, configurable: true });
   Object.defineProperty(log, "clientHeight", { value: 300, configurable: true });
   expect(answers()[0].classList.contains("expanded")).toBe(true);
