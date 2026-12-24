@@ -173,7 +173,9 @@ mod tests {
         // Other directories (including the parent) and other profiles still ask.
         assert_eq!(launch(state, config_id, &other_project).await, SAVED);
         assert_eq!(launch(state, uuid::Uuid::new_v4(), &project).await, SAVED);
-        // A non-canonical spelling of the same directory does not match.
+        // A non-canonical spelling of the same directory does not match. Joining onto a canonical
+        // Windows path already resolves `..`.
+        #[cfg(unix)]
         assert_eq!(
             launch(state, config_id, &project.join("..").join("project")).await,
             SAVED

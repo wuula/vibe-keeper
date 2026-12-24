@@ -428,19 +428,15 @@ mod tests {
             assert!(!target.join(".claude.json").exists());
             assert_eq!(read_private(&target.join("settings.json")).unwrap(), "{}");
         }
-        let outside = tempfile::tempdir().unwrap();
+        let outside = dir.path().join("outside");
+        crate::model_config_files::private_directory(&outside).unwrap();
         write_new(
-            &outside.path().join(".claude.json"),
+            &outside.join(".claude.json"),
             r#"{"hasCompletedOnboarding":true}"#,
         )
         .unwrap();
         let target = files
-            .materialize_claude_with_preferences(
-                None,
-                OperationId::new(),
-                "{}",
-                &[outside.path().to_path_buf()],
-            )
+            .materialize_claude_with_preferences(None, OperationId::new(), "{}", &[outside])
             .unwrap();
         assert!(!target.join(".claude.json").exists());
         let original = source(&files, "{}", "{}");

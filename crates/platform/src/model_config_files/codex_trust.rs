@@ -47,6 +47,8 @@ mod tests {
         let named = home.parent().unwrap().join("not-a-uuid");
         fs::create_dir(&named).unwrap();
         assert!(files.read_codex_home_config(&named).is_err());
+        // Joining onto a canonical Windows path already resolves `..`.
+        #[cfg(unix)]
         assert!(
             files
                 .read_codex_home_config(&home.join("..").join(home.file_name().unwrap()))

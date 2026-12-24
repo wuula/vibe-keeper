@@ -471,6 +471,9 @@ pub(crate) fn write_new(path: &Path, config: &str) -> Result<(), PlatformError> 
 }
 
 pub(crate) fn read_private(path: &Path) -> Result<String, PlatformError> {
+    // Tools started by an elevated service leave files owned by Administrators in their homes.
+    #[cfg(target_os = "windows")]
+    crate::windows::private_files::claim_from_administrators(path).map_err(|_| unsafe_config())?;
     verify_private(path, false)?;
     let mut options = fs::OpenOptions::new();
     options.read(true);
