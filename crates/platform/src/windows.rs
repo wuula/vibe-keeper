@@ -1804,6 +1804,16 @@ fn io_error(operation: &'static str) -> PlatformError {
     PlatformError::new(PlatformErrorCode::Io, format!("{operation} failed"), true)
 }
 
+pub(crate) fn current_user_sid_cached() -> Result<String, PlatformError> {
+    static SID: OnceLock<String> = OnceLock::new();
+    if let Some(sid) = SID.get() {
+        return Ok(sid.clone());
+    }
+    let sid = current_user_sid()?;
+    let _ = SID.set(sid.clone());
+    Ok(sid)
+}
+
 #[cfg(test)]
 mod tests {
     use std::{
@@ -2624,14 +2634,4 @@ mod tests {
         assert_eq!(malformed.code, PlatformErrorCode::Conflict);
         assert!(!malformed.message.contains("SECRET-VALUE"));
     }
-}
-
-pub(crate) fn current_user_sid_cached() -> Result<String, PlatformError> {
-    static SID: OnceLock<String> = OnceLock::new();
-    if let Some(sid) = SID.get() {
-        return Ok(sid.clone());
-    }
-    let sid = current_user_sid()?;
-    let _ = SID.set(sid.clone());
-    Ok(sid)
 }

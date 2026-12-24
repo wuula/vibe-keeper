@@ -41,7 +41,7 @@ jobs:
       - run: npm --prefix apps/web run build
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo test --workspace --no-fail-fast
       - run: cargo build --workspace
       - name: Isolated Service and Terminal Host product flow
         run: node scripts/test-product-e2e.mjs

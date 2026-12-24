@@ -1204,7 +1204,10 @@ mod tests {
             assert_eq!(snapshot.pending_notifications.len(), 2);
             assert_eq!(
                 snapshot.pending_notifications[0].channels,
-                ["系统通知", "钉钉"]
+                [
+                    text::channel_system(crate::current_locale()),
+                    text::channel_dingtalk(crate::current_locale())
+                ]
             );
             let serialized = serde_json::to_string(&snapshot).unwrap();
             assert!(!serialized.contains("PRIVATE"));
@@ -1270,7 +1273,10 @@ mod tests {
         ));
         let snapshot = state.snapshot();
         assert_eq!(snapshot.pending_notifications.len(), 1);
-        assert_eq!(snapshot.pending_notifications[0].channels, ["钉钉"]);
+        assert_eq!(
+            snapshot.pending_notifications[0].channels,
+            [text::channel_dingtalk(crate::current_locale())]
+        );
     }
 
     #[test]

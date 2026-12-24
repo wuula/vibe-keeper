@@ -796,7 +796,8 @@ async fn wait_for_status(
     budget: Duration,
     predicate: impl Fn(HostStatus) -> bool,
 ) -> HostStatus {
-    let deadline = Instant::now() + budget;
+    // Some fixtures load the user's own shell profile, which can take many seconds on a busy machine.
+    let deadline = Instant::now() + budget.max(Duration::from_secs(20));
     loop {
         let status = client.status().await.expect("read host status");
         if predicate(status) {

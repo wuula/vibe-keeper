@@ -4,6 +4,9 @@
 //! Captured values remain strictly in memory, are redacted in `Debug` output, and never enter
 //! disk, `SQLite`, logs, or public DTOs.
 
+// Only macOS captures a login shell; the parsers still compile and are tested everywhere.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+
 use std::{
     ffi::OsStr,
     fmt,

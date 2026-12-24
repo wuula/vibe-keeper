@@ -1,4 +1,5 @@
 //! Platform composition for bounded ingress. Never handles the user's protocol stream.
+#![cfg_attr(not(target_os = "macos"), allow(clippy::unused_self))]
 use std::{path::PathBuf, sync::Arc};
 use vibe_platform::PlatformError;
 use vibe_protocol::{HostCodexObservation, HostCodexRuntimeIdentity, HostCodexRuntimeLaunch};

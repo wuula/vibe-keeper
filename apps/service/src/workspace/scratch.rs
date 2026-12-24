@@ -76,6 +76,7 @@ impl ServiceState {
         match std::fs::symlink_metadata(directory) {
             Ok(metadata) if metadata.is_dir() => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                #[cfg_attr(not(unix), allow(unused_mut))]
                 let mut builder = std::fs::DirBuilder::new();
                 #[cfg(unix)]
                 {

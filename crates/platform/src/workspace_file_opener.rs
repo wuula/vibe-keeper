@@ -101,7 +101,7 @@ pub async fn open_workspace_file_with(
     }
     #[cfg(target_os = "windows")]
     {
-        let _opener = opener;
+        let _ = opener;
         let path = path.to_owned();
         let (sender, receiver) = tokio::sync::oneshot::channel();
         std::thread::Builder::new()
@@ -140,7 +140,7 @@ fn windows_open_with(path: &Path) -> Result<bool, PlatformError> {
         pcszClass: PCWSTR::null(),
         oaifInFlags: OAIF_EXEC | OAIF_HIDE_REGISTRATION,
     };
-    let result = unsafe { SHOpenWithDialog(None, &info) };
+    let result = unsafe { SHOpenWithDialog(None, &raw const info) };
     unsafe { CoUninitialize() };
     match result {
         Ok(()) => Ok(true),

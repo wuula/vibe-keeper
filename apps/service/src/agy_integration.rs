@@ -2003,6 +2003,7 @@ impl ServiceState {
 
 pub(crate) mod global;
 pub(crate) mod question;
-#[cfg(test)]
+// The fixtures run Unix shell scripts and check Unix file modes.
+#[cfg(all(test, unix))]
 mod tests;
 mod unstarted;

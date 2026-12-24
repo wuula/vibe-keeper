@@ -1,7 +1,9 @@
 //! Real Service -> authenticated Host -> official remote TUI -> journal -> shared gateway.
 use super::*;
 use crate::model_gateway::{GatewaySpec, ManagedCodexRequest, RouteSpec};
+#[cfg_attr(not(target_os = "macos"), allow(unused_imports))]
 use futures_util::FutureExt;
+#[cfg_attr(not(target_os = "macos"), allow(unused_imports))]
 use vibe_protocol::{
     HostInputKind, HostResizeRequest, ModelConfigMode, ModelConfigPreviewRequest,
     ModelConfigSaveRequest, ModelConfigSelection, OperationId, SimpleModelConfig,

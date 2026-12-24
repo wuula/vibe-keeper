@@ -208,6 +208,7 @@ impl OwnedCodexEngine {
     /// Starts one engine after the composition's version/configuration admission.
     /// # Errors
     /// Returns unsupported, startup, boundary or identity errors; never retries another route.
+    #[cfg_attr(not(target_os = "macos"), allow(clippy::unused_async))]
     pub async fn launch(
         helper: &Path,
         executable: &Path,
@@ -236,6 +237,7 @@ impl OwnedCodexEngine {
     /// Rechecks the exact process instance; PID reuse cannot restore an old engine.
     /// # Errors
     /// Returns a native inspection error instead of treating unknown as dead/idle.
+    #[cfg_attr(not(target_os = "macos"), allow(clippy::unused_async))]
     pub async fn is_alive(&self) -> Result<bool, PlatformError> {
         #[cfg(target_os = "macos")]
         {
@@ -274,6 +276,7 @@ impl OwnedCodexEngine {
     /// Terminates only the exact session boundary created by this launch, including children.
     /// # Errors
     /// Propagates native failure; unknown boundaries never count as successful cleanup.
+    #[cfg_attr(not(target_os = "macos"), allow(clippy::unused_async))]
     pub async fn terminate(&self) -> Result<TerminalTreeTermination, PlatformError> {
         #[cfg(target_os = "macos")]
         {

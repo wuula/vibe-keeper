@@ -245,6 +245,8 @@ pub fn discard_continuation_snapshot(root: &Path, plan: Uuid) -> Result<(), Plat
         let mut permissions = fs::metadata(&path)
             .map_err(|_| unavailable())?
             .permissions();
+        // Windows only: this clears the read-only attribute and does not change the ACL.
+        #[allow(clippy::permissions_set_readonly_false)]
         permissions.set_readonly(false);
         fs::set_permissions(&path, permissions).map_err(|_| unavailable())?;
     }

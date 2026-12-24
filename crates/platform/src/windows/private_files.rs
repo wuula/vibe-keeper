@@ -12,7 +12,6 @@ use windows_sys::Win32::{
         DACL_SECURITY_INFORMATION, GetAce, GetSecurityDescriptorDacl, OWNER_SECURITY_INFORMATION,
         PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
     },
-    Storage::FileSystem::{MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW},
 };
 fn refused() -> PlatformError {
     PlatformError::unavailable("private Windows file identity is unavailable")
@@ -120,7 +119,7 @@ pub(crate) fn check(path: &Path) -> Result<(), PlatformError> {
         if sid != user && sid != "S-1-5-18" {
             return Err(refused());
         }
-        if sid == user && unsafe { (*allowed).Mask } & 0x1f01ff == 0x1f01ff {
+        if sid == user && unsafe { (*allowed).Mask } & 0x001f_01ff == 0x001f_01ff {
             user_access = true;
         }
     }
@@ -177,79 +176,4 @@ pub(crate) fn secure_directory(path: &Path) -> Result<(), PlatformError> {
         return Err(refused());
     }
     check(path)
-}
-#[allow(unsafe_code)]
-pub(crate) fn replace(from: &Path, to: &Path) -> Result<(), PlatformError> {
-    // SAFETY: two NUL terminated local paths. File was synced; replacement is atomic and requests write-through.
-    if unsafe {
-        MoveFileExW(
-            wide(from.as_os_str()).as_ptr(),
-            wide(to.as_os_str()).as_ptr(),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-        )
-    } == 0
-    {
-        return Err(refused());
-    }
-    Ok(())
-}
-
-/// Preserves the existing profile's DACL; never substitutes inherited directory permissions.
-#[allow(unsafe_code)]
-pub(crate) fn preserve_acl(from: &Path, to: &Path) -> Result<(), PlatformError> {
-    use windows_sys::Win32::Security::{
-        GetSecurityDescriptorControl, UNPROTECTED_DACL_SECURITY_INFORMATION,
-    };
-    no_reparse(from)?;
-    no_reparse(to)?;
-    let mut owner = ptr::null_mut();
-    let mut dacl = ptr::null_mut();
-    let mut descriptor = ptr::null_mut();
-    // SAFETY: live path buffers and fresh output pointers; returned descriptor owns the ACL and owner.
-    if unsafe {
-        GetNamedSecurityInfoW(
-            wide(from.as_os_str()).as_ptr(),
-            SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION | OWNER_SECURITY_INFORMATION,
-            &raw mut owner,
-            ptr::null_mut(),
-            &raw mut dacl,
-            ptr::null_mut(),
-            &raw mut descriptor,
-        )
-    } != ERROR_SUCCESS
-    {
-        return Err(refused());
-    }
-    let _owned = Allocation(descriptor);
-    if owner.is_null() || dacl.is_null() || sid_text(owner)? != super::current_user_sid_cached()? {
-        return Err(refused());
-    }
-    let mut control = 0;
-    let mut revision = 0;
-    // SAFETY: descriptor is live and validated by GetNamedSecurityInfo.
-    if unsafe { GetSecurityDescriptorControl(descriptor, &raw mut control, &raw mut revision) } == 0
-    {
-        return Err(refused());
-    }
-    let protection = if control & 0x1000 != 0 {
-        PROTECTED_DACL_SECURITY_INFORMATION
-    } else {
-        UNPROTECTED_DACL_SECURITY_INFORMATION
-    };
-    if unsafe {
-        SetNamedSecurityInfoW(
-            wide(to.as_os_str()).as_ptr(),
-            SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION | protection,
-            ptr::null_mut(),
-            ptr::null_mut(),
-            dacl,
-            ptr::null(),
-        )
-    } != ERROR_SUCCESS
-    {
-        return Err(refused());
-    }
-    Ok(())
 }

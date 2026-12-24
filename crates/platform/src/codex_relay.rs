@@ -52,6 +52,8 @@ impl CodexRelayListener {
     pub fn accepts_native_help(help: &str) -> bool {
         help.contains("--remote") && (!cfg!(windows) || help.contains("--remote-auth-token-env"))
     }
+    /// # Panics
+    /// Panics on Windows if the bound loopback listener has no local address.
     #[must_use]
     pub fn url(&self) -> String {
         #[cfg(target_os = "macos")]

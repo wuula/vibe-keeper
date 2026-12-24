@@ -2,7 +2,9 @@ use super::*;
 use crate::{ErrorCode, LocalEndpoint, ServiceConfig, ServiceServer, ToolRuntimeConfig, json};
 use std::path::PathBuf;
 use std::sync::Arc;
-use vibe_platform::{NativeSessionLaunch, testing::FakePlatform};
+#[cfg_attr(not(target_os = "macos"), allow(unused_imports))]
+use vibe_platform::NativeSessionLaunch;
+use vibe_platform::testing::FakePlatform;
 use vibe_protocol::{Revision, ShellLaunchRequest};
 
 // ADR0532: launches go to built-in terminals only. Tests have no Host binary, so a launch that

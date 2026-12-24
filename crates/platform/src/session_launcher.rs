@@ -301,10 +301,9 @@ fn picked_directory(text: &str) -> PathBuf {
     path
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "windows")))]
 mod tests {
     use super::*;
-    #[cfg(not(target_os = "windows"))]
     #[test]
     fn picked_directory_matches_the_canonical_recent_directory() {
         let root = tempfile::tempdir().unwrap();

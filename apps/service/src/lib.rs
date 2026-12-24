@@ -1,3 +1,6 @@
+// Several fixtures only run on macOS, which leaves their helpers unused in other test builds.
+#![cfg_attr(all(test, not(target_os = "macos")), allow(dead_code))]
+
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
@@ -1726,7 +1729,13 @@ impl ServiceState {
             |_| vibe_protocol::LocalePreference::default(),
             |preferences| preferences.locale,
         );
-        vibe_protocol::Locale::resolve(preference, vibe_platform::system_locale().as_deref())
+        // The tests assert Simplified Chinese copy, whatever language the machine uses.
+        let system = if cfg!(test) {
+            Some("zh-CN".to_owned())
+        } else {
+            vibe_platform::system_locale()
+        };
+        vibe_protocol::Locale::resolve(preference, system.as_deref())
     }
 
     fn window_capabilities_snapshot(&self) -> WindowCapabilities {

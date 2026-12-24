@@ -914,5 +914,6 @@ fn prune_stale_pi_presence_locks(
 mod control;
 pub(crate) mod global;
 pub(crate) use control::{PiControlAck, PiControlPoll};
-#[cfg(test)]
+// The fixtures run Unix shell scripts and check Unix file modes.
+#[cfg(all(test, unix))]
 mod tests;

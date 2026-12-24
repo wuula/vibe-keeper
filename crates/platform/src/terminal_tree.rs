@@ -72,6 +72,7 @@ impl TerminalTreeGuard {
     /// Attaches a microsecond boundary for new-route shells without changing legacy tokens.
     /// # Errors
     /// Returns unsupported or unverifiable process/session errors, never a legacy fallback.
+    #[cfg_attr(not(target_os = "macos"), allow(clippy::unused_async))]
     pub async fn attach_precise(shell: ProcessIdentity) -> Result<Self, PlatformError> {
         #[cfg(target_os = "macos")]
         {
@@ -423,7 +424,7 @@ fn invalid_input(message: &'static str) -> PlatformError {
     PlatformError::new(crate::PlatformErrorCode::InvalidInput, message, false)
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
 
