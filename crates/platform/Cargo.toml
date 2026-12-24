@@ -1,0 +1,86 @@
+[package]
+name = "vibe-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+arboard = { version = "=3.7.0", default-features = false }
+base64 = "0.22"
+if-addrs = "0.15"
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# ADR0385: system-proxy lets provider requests outside DingTalk/WeCom follow the OS proxy.
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "system-proxy"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["signal", "fs"] }
+vibe-protocol = { path = "../protocol" }
+vibe-i18n = { path = "../i18n" }
+zeroize.workspace = true
+tempfile = "3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+hmac = "0.12"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSApplication", "NSBezierPath", "NSColor", "NSDockTile", "NSGraphics", "NSImage", "NSOpenPanel", "NSPanel", "NSResponder", "NSSavePanel", "NSWindow", "objc2-core-foundation"] }
+block2 = "0.6"
+dispatch2 = { version = "0.3.1", default-features = false, features = ["std", "block2", "objc2"] }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSBundle", "NSError", "NSFileManager", "NSLocale", "NSObject", "NSString", "NSURL"] }
+objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+security-framework = "3.7"
+core-foundation = "0.10"
+nix = { version = "0.28", features = ["user", "process", "signal"] }
+sha2.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+tauri-winrt-notification = "=0.8.1"
+interprocess = { version = "2.4.4", features = ["tokio"] }
+keyring-core = "1"
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+widestring = "1"
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Globalization",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Storage_FileSystem",
+  "Win32_Storage_Packaging_Appx",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_JobObjects",
+  "Win32_System_RestartManager",
+  "Win32_System_Threading",
+  "Win32_UI_WindowsAndMessaging",
+] }
+windows = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_System_Ole",
+  "Win32_System_StationsAndDesktops",
+  "Win32_UI_Accessibility",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+windows-native-keyring-store = { version = "1.1", default-features = false }
+winreg = "0.55"
+
+[dev-dependencies]
+native-tls = "0.2"
+tokio-native-tls = "0.3"
+serde_json.workspace = true
+tempfile = "3"
+tokio.workspace = true
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = "warn"
+pedantic = "warn"

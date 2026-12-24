@@ -1,0 +1,9 @@
+{
+  "name": "vibe-keeper",
+  "private": true,
+  "homepage": "https://vibekeeper.app",
+  "scripts": {
+    "dev:client": "node scripts/dev-client.mjs"
+  },
+  "license": "MIT"
+}

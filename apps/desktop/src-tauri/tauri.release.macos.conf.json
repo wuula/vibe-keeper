@@ -1,0 +1,13 @@
+{
+  "build": {
+    "beforeBuildCommand": "node scripts/release/prepare-bundle.mjs"
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "macOS": {
+      "minimumSystemVersion": "13.0",
+      "signingIdentity": "-"
+    }
+  }
+}

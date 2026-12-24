@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Vibe Keeper uses automation to discover terminal and IDE windows, open native terminal sessions, and control scheduled messages and stopping replies in verified Claude terminal panes when enhanced window control is enabled. Failure continuation uses native hooks and does not require window-control permissions.</string>
+</dict>
+</plist>

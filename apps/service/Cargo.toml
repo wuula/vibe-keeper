@@ -1,0 +1,53 @@
+[package]
+name = "vibe-service"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[build-dependencies]
+# ADR0520: compress embedded web assets at build time.
+flate2 = "1"
+
+[dependencies]
+axum.workspace = true
+# ADR0455: private index copies for Git working-tree snapshots.
+tempfile = "3"
+futures-util.workspace = true
+hyper-util = { version = "0.1", features = ["server-auto", "tokio", "service", "client-proxy"] }
+time = "0.3"
+async-trait.workspace = true
+sha2.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+httpdate = "1"
+base64 = "0.22"
+getrandom = "0.3"
+# ADR0385: multipart uploads the relay Worker; system-proxy lets the Cloudflare API follow the OS proxy.
+reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls", "multipart", "system-proxy"] }
+zeroize.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+uuid.workspace = true
+url = "2"
+# ADR0451: linear-time matching for workspace text search.
+regex = "1"
+vibe-core = { path = "../../crates/core" }
+vibe-model-router = { path = "../../crates/model-router" }
+vibe-integrations = { path = "../../crates/integrations" }
+vibe-platform = { path = "../../crates/platform" }
+vibe-i18n = { path = "../../crates/i18n" }
+vibe-protocol = { path = "../../crates/protocol" }
+vibe-remote = { path = "../../crates/remote" }
+vibe-storage = { path = "../../crates/storage" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nix = { version = "0.28", features = ["user"] }
+
+[dev-dependencies]
+rusqlite.workspace = true
+tempfile = "3"
+
+[lints]
+workspace = true

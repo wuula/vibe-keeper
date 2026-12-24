@@ -1,0 +1,19 @@
+{
+  "productName": "Vibe Keeper Dev",
+  "identifier": "local.vibe-keeper.desktop.dev",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "dragDropEnabled": false,
+        "acceptFirstMouse": true,
+        "title": "Vibe Keeper Dev",
+        "width": 1180,
+        "height": 780,
+        "minWidth": 930,
+        "minHeight": 650,
+        "maximized": true
+      }
+    ]
+  }
+}

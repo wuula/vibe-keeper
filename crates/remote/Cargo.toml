@@ -1,0 +1,40 @@
+[package]
+name = "vibe-remote"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# ADR0385 vk-relay-1: P-256 ECDH + HKDF-SHA256 + AES-256-GCM, matching browser WebCrypto.
+aes-gcm = "0.10"
+base64 = "0.22"
+# ADR0520: web assets are embedded gzip-compressed; decompress only for clients without gzip.
+flate2 = "1"
+getrandom = "0.3"
+hkdf = "0.12"
+# Resolves the OS/env proxy for the relay WebSocket (HTTP CONNECT), e.g. where workers.dev needs one.
+hyper-util = { version = "0.1", features = ["client-proxy", "client-proxy-system"] }
+p256 = { version = "0.13", features = ["ecdh", "ecdsa"] }
+tokio-tungstenite = { workspace = true, features = ["native-tls"] }
+tower.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+futures-util.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time", "macros", "rt"] }
+uuid.workspace = true
+vibe-protocol = { path = "../protocol" }
+vibe-storage = { path = "../storage" }
+zeroize.workspace = true
+
+[dev-dependencies]
+rusqlite.workspace = true
+
+[lints]
+workspace = true

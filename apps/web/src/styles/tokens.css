@@ -1,0 +1,138 @@
+/*
+ * Design tokens (ADR0500 "aurora glass, smooth edition"; ADR0497 semantic structure).
+ * One light appearance. Components reference only these tokens: never a hex value, a raw
+ * shadow or gradient, a font size outside the type scale or a radius outside the radius scale.
+ * Neutrals are cool slate; blue is the accent; green is reserved for success.
+ * Performance (ADR0500): the aurora is a static background, glass panes are translucent
+ * fills without backdrop-filter, and glows are static shadows.
+ */
+:root {
+  color-scheme:light;
+
+  /* Surfaces: canvas (window under the aurora) < glass (floating panes) < surface (content, cards, menus, dialogs). */
+  --bg-canvas:#eef2f8;
+  --bg-surface:#ffffff;
+  --bg-subtle:#f4f6fa;
+  --bg-hover:#edf1f7;
+  --bg-active:#e3e9f2;
+  --bg-glass:rgb(255 255 255 / 56%);
+  --bg-glass-strong:rgb(255 255 255 / 84%);
+  --glass-edge:rgb(255 255 255 / 78%);
+  /* Static aurora behind the panes: soft blobs never need a live blur to look frosted. */
+  --aurora:
+    radial-gradient(45% 60% at 0% 0%,rgb(168 199 255 / 95%) 0,transparent 70%),
+    radial-gradient(40% 55% at 100% 6%,rgb(165 232 255 / 95%) 0,transparent 70%),
+    radial-gradient(50% 55% at 62% 100%,rgb(205 197 255 / 85%) 0,transparent 70%),
+    radial-gradient(30% 40% at 34% 62%,rgb(217 246 255 / 70%) 0,transparent 70%),
+    #eef2f8;
+  /* A soft static glow for empty panes. */
+  --aurora-soft:radial-gradient(40% 45% at 50% 38%,rgb(37 99 255 / 9%) 0,transparent 70%),radial-gradient(35% 40% at 70% 60%,rgb(6 182 212 / 8%) 0,transparent 70%);
+
+  /* Lines. */
+  --border:#e2e7ef;
+  --border-strong:#cbd3df;
+
+  /* Text: >=4.5:1 on --bg-canvas except --text-faint, which is only for disabled states, placeholders and decorations (ADR0499). */
+  --text:#0b1220;
+  --text-secondary:#334155;
+  --text-muted:#556274;
+  --text-faint:#94a0b2;
+  --text-on-accent:#ffffff;
+
+  /* Accent (electric blue): primary actions, selection, focus, live state. */
+  --accent:#2563ff;
+  --accent-hover:#1d4fe6;
+  --accent-text:#1d4ed8;
+  --accent-subtle:#eaf1ff;
+  --accent-subtle-hover:#dce7ff;
+  --accent-border:#b3c8ff;
+  /* Second gradient stops; gradients start at --accent so an overridden accent still carries through. */
+  --accent-deep:#0b78b8;
+  --accent-deep-hover:#0a6aa3;
+  --accent-cyan:#06b6d4;
+  /* Filled gradient: both stops keep white text >=4.5:1 (buttons, user messages). */
+  --accent-gradient:linear-gradient(135deg,var(--accent),var(--accent-deep));
+  --accent-gradient-hover:linear-gradient(135deg,var(--accent-hover),var(--accent-deep-hover));
+  /* Decorative gradient (no text on it): brand mark, indicator bars, progress line. */
+  --accent-gradient-vivid:linear-gradient(135deg,var(--accent),var(--accent-cyan));
+  --glow:0 6px 16px -6px rgb(37 99 255 / 55%);
+  --glow-strong:0 0 0 4px rgb(37 99 255 / 10%),0 10px 28px -8px rgb(37 99 255 / 55%);
+
+  /* Status. Success keeps the former brand green. */
+  --success:#12805a;
+  --success-text:#0b6646;
+  --success-subtle:#e8f5ef;
+  --success-border:#a6d8c1;
+  --warning:#c47c0a;
+  --warning-text:#87570a;
+  --warning-subtle:#fdf6e8;
+  --warning-border:#efdcb0;
+  --danger:#d33b2c;
+  --danger-text:#b02a1e;
+  --danger-subtle:#fdefed;
+  --danger-border:#f2c6c0;
+  --info-text:#1f5bb8;
+  --info-subtle:#eef4fd;
+  --info-border:#c8d9f5;
+
+  /* Focus ring and elevation (navy-tinted). */
+  --focus-ring:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent);
+  --shadow-color:rgb(15 23 42 / 22%);
+  --shadow-sm:0 1px 2px rgb(15 23 42 / 6%);
+  --shadow-md:0 4px 12px rgb(15 23 42 / 8%),0 1px 3px rgb(15 23 42 / 6%);
+  --shadow-lg:0 20px 48px -12px rgb(15 23 42 / 22%),0 2px 8px rgb(15 23 42 / 6%);
+  --shadow-up:0 -8px 28px rgb(15 23 42 / 10%);
+  --shadow-glass:0 0 0 1px var(--glass-edge),0 18px 40px -22px rgb(30 64 175 / 32%),0 1px 2px rgb(15 23 42 / 4%);
+
+  /* Type scale (13px body). Badges/counters may use --font-xs; nothing smaller. */
+  --font-xs:11px;
+  --font-sm:12px;
+  --font-base:13px;
+  --font-md:14px;
+  --font-lg:16px;
+  --font-xl:18px;
+  --font-2xl:22px;
+  --font-3xl:28px;
+
+  /* Radius scale. */
+  --radius-sm:4px;
+  --radius-md:6px;
+  --radius-lg:8px;
+  --radius-xl:12px;
+  --radius-full:999px;
+
+  /*
+   * Built-in terminal (ADR0364 light palette, kept by ADR0497/ADR0500; opaque for xterm speed): white background, every normal
+   * ANSI color >=4.5:1; the contrast floor lifts colors tuned for dark terminals.
+   */
+  --terminal-bg:#ffffff;
+  --terminal-fg:#0b1220;
+  --terminal-cursor:#2563ff;
+  --terminal-cursor-accent:#ffffff;
+  --terminal-selection:#d3e1ff;
+  --terminal-match:#dbe6ff;
+  --terminal-match-ruler:#2563ff;
+  --terminal-match-active:#f3dca9;
+  --terminal-match-active-ruler:#87570a;
+  --terminal-scroll-shadow:#1018281f;
+  --terminal-scrollbar:#1018282e;
+  --terminal-scrollbar-hover:#10182847;
+  --terminal-scrollbar-active:#10182861;
+  --terminal-min-contrast:4.5;
+  --terminal-ansi-black:#0b1220;
+  --terminal-ansi-red:#bf3328;
+  --terminal-ansi-green:#1d7438;
+  --terminal-ansi-yellow:#865f00;
+  --terminal-ansi-blue:#2659b0;
+  --terminal-ansi-magenta:#923996;
+  --terminal-ansi-cyan:#0d6f78;
+  --terminal-ansi-white:#66726f;
+  --terminal-ansi-bright-black:#56625f;
+  --terminal-ansi-bright-red:#d0443a;
+  --terminal-ansi-bright-green:#22844a;
+  --terminal-ansi-bright-yellow:#996d00;
+  --terminal-ansi-bright-blue:#3468c6;
+  --terminal-ansi-bright-magenta:#a547aa;
+  --terminal-ansi-bright-cyan:#107d88;
+  --terminal-ansi-bright-white:#7f8a87;
+}

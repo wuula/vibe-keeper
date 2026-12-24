@@ -1,0 +1,2552 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RemoteV1",
+  "type": "object",
+  "properties": {
+    "conversation_history_page": {
+      "$ref": "#/$defs/ConversationHistoryPage"
+    },
+    "device": {
+      "$ref": "#/$defs/RemoteDeviceResponse"
+    },
+    "directory_terminal": {
+      "$ref": "#/$defs/ConversationOpenTerminalRequest"
+    },
+    "error": {
+      "$ref": "#/$defs/RemoteErrorResponse"
+    },
+    "events": {
+      "$ref": "#/$defs/RemoteEvents"
+    },
+    "events_cursor": {
+      "$ref": "#/$defs/RemoteEventsCursor"
+    },
+    "file_chunk": {
+      "$ref": "#/$defs/RemoteFileChunk"
+    },
+    "file_locate_request": {
+      "$ref": "#/$defs/RemoteFileLocateRequest"
+    },
+    "file_location": {
+      "$ref": "#/$defs/RemoteFileLocation"
+    },
+    "file_view": {
+      "$ref": "#/$defs/RemoteFileView"
+    },
+    "input_acknowledgement": {
+      "$ref": "#/$defs/RemoteInputAcknowledgement"
+    },
+    "interaction_response": {
+      "$ref": "#/$defs/InteractionRespondRequest"
+    },
+    "interaction_result": {
+      "$ref": "#/$defs/InteractionRespondResult"
+    },
+    "interaction_snapshot": {
+      "$ref": "#/$defs/InteractionSnapshot"
+    },
+    "output": {
+      "$ref": "#/$defs/OutputFrame"
+    },
+    "paged_conversation_read": {
+      "$ref": "#/$defs/RemoteConversationRead"
+    },
+    "pair_request": {
+      "$ref": "#/$defs/PairDeviceRequest"
+    },
+    "pair_response": {
+      "$ref": "#/$defs/PairDeviceResponse"
+    },
+    "project_list": {
+      "$ref": "#/$defs/ProjectListResult"
+    },
+    "resume": {
+      "$ref": "#/$defs/ResumeState"
+    },
+    "revoke_request": {
+      "$ref": "#/$defs/RevokeDeviceRequest"
+    },
+    "session_close_request": {
+      "$ref": "#/$defs/RemoteSessionCloseRequest"
+    },
+    "session_close_result": {
+      "$ref": "#/$defs/RemoteSessionCloseResult"
+    },
+    "session_guard_request": {
+      "$ref": "#/$defs/RemoteSessionGuardRequest"
+    },
+    "session_guard_result": {
+      "$ref": "#/$defs/RemoteSessionGuardResult"
+    },
+    "session_image_message_request": {
+      "$ref": "#/$defs/RemoteImageMessageRequest"
+    },
+    "session_launch": {
+      "$ref": "#/$defs/ConversationLaunchRequest"
+    },
+    "session_launch_status": {
+      "$ref": "#/$defs/ConversationLaunchStatus"
+    },
+    "session_message_request": {
+      "$ref": "#/$defs/RemoteSessionMessageRequest"
+    },
+    "session_read_result": {
+      "$ref": "#/$defs/ConversationReadResult"
+    },
+    "session_send_status": {
+      "$ref": "#/$defs/ConversationSendStatus"
+    },
+    "session_stop_request": {
+      "$ref": "#/$defs/RemoteSessionStopRequest"
+    },
+    "session_stop_result": {
+      "$ref": "#/$defs/ConversationStopResult"
+    },
+    "session_switch_request": {
+      "$ref": "#/$defs/RemoteSessionSwitchRequest"
+    },
+    "session_switch_result": {
+      "$ref": "#/$defs/ConversationLaunchStatus"
+    },
+    "socket_client": {
+      "$ref": "#/$defs/RemoteClientMessage"
+    },
+    "socket_ready": {
+      "$ref": "#/$defs/RemoteSocketReady"
+    },
+    "status": {
+      "$ref": "#/$defs/RemoteStatusResponse"
+    },
+    "terminal": {
+      "$ref": "#/$defs/RemoteTerminalSummary"
+    },
+    "terminal_integration": {
+      "$ref": "#/$defs/TerminalIntegration"
+    },
+    "uuid_action_context": {
+      "$ref": "#/$defs/UuidActionContext"
+    },
+    "uuid_guard_configure": {
+      "$ref": "#/$defs/UuidGuardConfigureRequest"
+    },
+    "uuid_target": {
+      "$ref": "#/$defs/UuidTargetRequest"
+    }
+  },
+  "required": [
+    "events_cursor",
+    "events",
+    "conversation_history_page",
+    "paged_conversation_read",
+    "terminal_integration",
+    "uuid_action_context",
+    "uuid_target",
+    "uuid_guard_configure",
+    "session_read_result",
+    "project_list",
+    "directory_terminal",
+    "session_launch",
+    "session_launch_status",
+    "interaction_snapshot",
+    "interaction_response",
+    "interaction_result",
+    "terminal",
+    "status",
+    "pair_request",
+    "pair_response",
+    "device",
+    "revoke_request",
+    "error",
+    "socket_ready",
+    "socket_client",
+    "input_acknowledgement",
+    "session_send_status",
+    "session_image_message_request",
+    "session_message_request",
+    "session_stop_request",
+    "session_stop_result",
+    "session_switch_request",
+    "session_switch_result",
+    "session_guard_request",
+    "session_guard_result",
+    "session_close_request",
+    "session_close_result",
+    "file_view",
+    "file_locate_request",
+    "file_location",
+    "file_chunk",
+    "output",
+    "resume"
+  ],
+  "$defs": {
+    "ConversationActions": {
+      "type": "object",
+      "properties": {
+        "fork": {
+          "type": "boolean"
+        },
+        "guard": {
+          "type": "boolean"
+        },
+        "send": {
+          "type": "boolean"
+        },
+        "send_unavailable_reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConversationSendUnavailableReason"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stop": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "send",
+        "stop",
+        "fork",
+        "guard"
+      ]
+    },
+    "ConversationConfigFileState": {
+      "description": "Difference in the associated main file; never proof of the running tool's effective config.",
+      "type": "string",
+      "enum": [
+        "unchanged",
+        "changed",
+        "unavailable"
+      ]
+    },
+    "ConversationDiagnostic": {
+      "description": "A bounded, structured native diagnostic. It is not an assistant message.",
+      "type": "object",
+      "properties": {
+        "after_message_id": {
+          "description": "Stable preceding visible message in native record order; display placement only.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ConversationDiagnosticKind"
+        },
+        "native_turn_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recorded_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "text"
+      ]
+    },
+    "ConversationDiagnosticKind": {
+      "type": "string",
+      "enum": [
+        "error"
+      ]
+    },
+    "ConversationHistory": {
+      "type": "object",
+      "properties": {
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationDiagnostic"
+          }
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationMessage"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "messages",
+        "truncated"
+      ]
+    },
+    "ConversationHistoryPage": {
+      "description": "A read-only page. Cursors are stable native message identities, never file paths.",
+      "type": "object",
+      "properties": {
+        "history": {
+          "$ref": "#/$defs/ConversationHistory"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "history",
+        "source_truncated"
+      ]
+    },
+    "ConversationLaunchConfig": {
+      "description": "Configuration used to open this native home, independent of later source edits.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "const": "local_default"
+            }
+          },
+          "required": [
+            "source"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "config_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "name": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "source": {
+              "type": "string",
+              "const": "saved"
+            }
+          },
+          "required": [
+            "source",
+            "config_id",
+            "revision",
+            "name"
+          ]
+        }
+      ]
+    },
+    "ConversationLaunchError": {
+      "type": "string",
+      "enum": [
+        "project_unavailable",
+        "tool_unavailable",
+        "model_config_unavailable",
+        "model_config_changed",
+        "terminal_unavailable",
+        "permission_denied",
+        "launch_failed",
+        "outcome_unknown",
+        "capacity_exceeded"
+      ]
+    },
+    "ConversationLaunchRequest": {
+      "type": "object",
+      "properties": {
+        "config_source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "directory": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model_config": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelConfigSelection"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "project_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolKind"
+        },
+        "workspace_root_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "tool"
+      ]
+    },
+    "ConversationLaunchState": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "opened",
+        "failed",
+        "outcome_unknown",
+        "not_found"
+      ]
+    },
+    "ConversationLaunchStatus": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConversationLaunchError"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "session_id": {
+          "description": "ADR0555: immediate session ID when already known at launch time (e.g. unstarted built-in agy).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/ConversationLaunchState"
+        },
+        "terminal_id": {
+          "description": "ADR0555: created built-in terminal identity when `state == Opened`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "operation_id",
+        "state"
+      ]
+    },
+    "ConversationMessage": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "native_turn_id": {
+          "description": "Service-confirmed native turn this message belongs to, when the native record proves it.\n\nClients may use it as a fork boundary; they must never synthesize it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recorded_at": {
+          "description": "Timestamp of this native message record, not a read time or proof of turn completion.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "role": {
+          "$ref": "#/$defs/ConversationRole"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "text"
+      ]
+    },
+    "ConversationOpenTerminalRequest": {
+      "description": "Open a plain terminal for an active session's exact displayed directory.",
+      "type": "object",
+      "properties": {
+        "expected_directory": {
+          "type": "string"
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "session_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "session_id",
+        "expected_directory"
+      ]
+    },
+    "ConversationReadResult": {
+      "type": "object",
+      "properties": {
+        "conversation": {
+          "$ref": "#/$defs/ConversationSummary"
+        },
+        "error_detail": {
+          "description": "Bounded native error for the current failed turn, never an inferred transcript error.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "history": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConversationHistory"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "record_too_large": {
+          "description": "True when one native record exceeded the hard per-record cap and could not be verified.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "conversation"
+      ]
+    },
+    "ConversationRole": {
+      "type": "string",
+      "enum": [
+        "user",
+        "assistant"
+      ]
+    },
+    "ConversationRuntimeStatus": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "in_progress",
+        "failed",
+        "completed",
+        "closed",
+        "unknown"
+      ]
+    },
+    "ConversationSendState": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "succeeded",
+        "failed",
+        "outcome_unknown",
+        "not_found"
+      ]
+    },
+    "ConversationSendStatus": {
+      "description": "Read-only projection of a device-owned send receipt. No message text is returned.",
+      "type": "object",
+      "properties": {
+        "native_action_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "session_id": {
+          "description": "ADR0544: promoted native conversation ID when this send started a built-in agy session.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/ConversationSendState"
+        }
+      },
+      "required": [
+        "operation_id",
+        "state"
+      ]
+    },
+    "ConversationSendUnavailableReason": {
+      "type": "string",
+      "enum": [
+        "hook_not_ready",
+        "identity_unverified",
+        "tool_unavailable",
+        "native_input_unavailable",
+        "session_busy",
+        "external_integration_disabled",
+        "external_terminal",
+        "workspace_untrusted"
+      ]
+    },
+    "ConversationSessionConfig": {
+      "description": "Configuration generation permanently associated with one native session identity.\nThis is display provenance, not proof that the running tool reloaded the file.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "const": "launch"
+            }
+          },
+          "required": [
+            "source"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "const": "external"
+            },
+            "switched_after_creation": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "source",
+            "switched_after_creation"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "const": "unavailable"
+            }
+          },
+          "required": [
+            "source"
+          ]
+        }
+      ]
+    },
+    "ConversationStopResult": {
+      "type": "object",
+      "properties": {
+        "accepted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "accepted"
+      ]
+    },
+    "ConversationSummary": {
+      "type": "object",
+      "properties": {
+        "actions": {
+          "$ref": "#/$defs/ConversationActions"
+        },
+        "completion_pending": {
+          "description": "Service-owned completion dot, projected only after fresh list verification.\nMissing on older Services and non-authoritative detail reads defaults to false.",
+          "type": "boolean"
+        },
+        "config_file_state": {
+          "description": "Missing on older services; unavailable must not be interpreted as unchanged.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConversationConfigFileState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "created_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "display_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "embedded_terminal": {
+          "description": "Native session launched by a Vibe Keeper embedded terminal. Clients hide it from the\nexternal conversation directory but may still use it for guard association.",
+          "type": "boolean"
+        },
+        "guard_enabled": {
+          "description": "ADR0554: whether auto-continue guard is currently enabled for this session.",
+          "type": "boolean"
+        },
+        "latest_message_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "launch_config": {
+          "description": "Display-only launch provenance; absent means the source could not be verified.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConversationLaunchConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "native_turn_id": {
+          "description": "The native turn identity is only present when the Service confirmed it from the tool.\nClients must never synthesize this value for stop/fork mutations.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "not_started": {
+          "description": "Verified session without persisted conversation. Explicit send may be available;\nCodex supports guard intent without automatic first input. Native closure requires live\nnative verification; owned in-process Codex may expose guard intent only.",
+          "type": "boolean"
+        },
+        "preview": {
+          "type": "string"
+        },
+        "session_config": {
+          "description": "Immutable per-native-session configuration generation provenance.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConversationSessionConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ConversationRuntimeStatus"
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolKind"
+        },
+        "updated_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "working_directory": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "tool",
+        "working_directory",
+        "preview",
+        "status",
+        "actions"
+      ]
+    },
+    "GuardConfigureRequest": {
+      "type": "object",
+      "properties": {
+        "continuation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "managed_terminal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GuardManagedTerminalTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max_attempts": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "retry_delay_ms": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "retry_policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GuardRetryPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation_id",
+        "session_id",
+        "enabled",
+        "retry_delay_ms",
+        "max_attempts"
+      ]
+    },
+    "GuardEnterRule": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "max_attempts": {
+          "description": "None means unlimited retries in this failure chain.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "pattern": {
+          "type": "string"
+        },
+        "schedule": {
+          "$ref": "#/$defs/GuardRetrySchedule"
+        }
+      },
+      "required": [
+        "id",
+        "pattern",
+        "schedule"
+      ]
+    },
+    "GuardManagedTerminalTarget": {
+      "description": "A managed terminal target is addressed by both its stable terminal id and\nthe Host generation that currently owns the PTY/ConPTY. Clients must not\nsynthesize either value; both come from `terminal.list`.",
+      "type": "object",
+      "properties": {
+        "host_generation": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "terminal_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "terminal_id",
+        "host_generation"
+      ]
+    },
+    "GuardRetryPolicy": {
+      "type": "object",
+      "properties": {
+        "enter": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GuardEnterRule"
+          }
+        },
+        "stop": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GuardStopRule"
+          }
+        }
+      },
+      "required": [
+        "enter",
+        "stop"
+      ]
+    },
+    "GuardRetrySchedule": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "interval"
+            },
+            "max_ms": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "min_ms": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "min_ms",
+            "max_ms"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "at_ms": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "at"
+            }
+          },
+          "required": [
+            "kind",
+            "at_ms"
+          ]
+        }
+      ]
+    },
+    "GuardStopRule": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "pattern": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "pattern"
+      ]
+    },
+    "HostInputAck": {
+      "type": "object",
+      "properties": {
+        "disposition": {
+          "$ref": "#/$defs/InputDisposition"
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "operation_id",
+        "sequence",
+        "disposition"
+      ]
+    },
+    "HostInputKind": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "text"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "enter"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "byte": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "control"
+            }
+          },
+          "required": [
+            "kind",
+            "byte"
+          ]
+        }
+      ]
+    },
+    "InputDisposition": {
+      "type": "string",
+      "enum": [
+        "confirmed",
+        "outcome_unknown"
+      ]
+    },
+    "InteractionAnswer": {
+      "type": "object",
+      "properties": {
+        "option_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "question_id": {
+          "type": "string"
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "question_id",
+        "option_ids"
+      ]
+    },
+    "InteractionDelivery": {
+      "type": "string",
+      "enum": [
+        "synchronous",
+        "asynchronous"
+      ]
+    },
+    "InteractionKind": {
+      "type": "string",
+      "enum": [
+        "question",
+        "approval"
+      ]
+    },
+    "InteractionOption": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "description"
+      ]
+    },
+    "InteractionOutcome": {
+      "type": "string",
+      "enum": [
+        "submitted",
+        "resolved",
+        "outcome_unknown",
+        "stale"
+      ]
+    },
+    "InteractionPhase": {
+      "type": "string",
+      "enum": [
+        "waiting",
+        "submitted"
+      ]
+    },
+    "InteractionQuestion": {
+      "type": "object",
+      "properties": {
+        "allow_text": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "multiple": {
+          "type": "boolean"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InteractionOption"
+          }
+        },
+        "secret": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "text",
+        "options",
+        "multiple",
+        "allow_text",
+        "secret"
+      ]
+    },
+    "InteractionRequest": {
+      "type": "object",
+      "properties": {
+        "decisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InteractionOption"
+          }
+        },
+        "delivery": {
+          "$ref": "#/$defs/InteractionDelivery",
+          "default": "synchronous"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "kind": {
+          "$ref": "#/$defs/InteractionKind"
+        },
+        "phase": {
+          "$ref": "#/$defs/InteractionPhase"
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InteractionQuestion"
+          }
+        },
+        "revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "revision",
+        "kind",
+        "phase",
+        "title",
+        "detail",
+        "questions",
+        "decisions"
+      ]
+    },
+    "InteractionRespondRequest": {
+      "type": "object",
+      "properties": {
+        "answers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InteractionAnswer"
+          }
+        },
+        "decision_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expected_revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "request_id",
+        "expected_revision",
+        "answers"
+      ]
+    },
+    "InteractionRespondResult": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "state": {
+          "$ref": "#/$defs/InteractionOutcome"
+        }
+      },
+      "required": [
+        "operation_id",
+        "state"
+      ]
+    },
+    "InteractionSnapshot": {
+      "type": "object",
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "requests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InteractionRequest"
+          }
+        },
+        "unavailable_reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InteractionUnavailableReason"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "available",
+        "requests"
+      ]
+    },
+    "InteractionUnavailableReason": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "native_disconnected",
+            "hook_not_ready",
+            "hook_not_installed",
+            "hook_outdated",
+            "hook_disabled",
+            "hook_configuration_unavailable",
+            "unsupported_request"
+          ]
+        },
+        {
+          "description": "ADR0410: the request is shown, but no verified native input channel can answer it.",
+          "type": "string",
+          "const": "native_input_unavailable"
+        }
+      ]
+    },
+    "LaunchToolAvailability": {
+      "type": "object",
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "install_command": {
+          "description": "ADR0567: how to install a missing tool on this computer; only sent to local clients.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolKind"
+        }
+      },
+      "required": [
+        "tool",
+        "available"
+      ]
+    },
+    "LaunchWorkspaceRoot": {
+      "description": "ADR0550: user-added workspace root directory projected for mobile session launches.",
+      "type": "object",
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "root_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "root_id",
+        "name",
+        "path",
+        "available"
+      ]
+    },
+    "ModelConfigMode": {
+      "type": "string",
+      "enum": [
+        "simple",
+        "advanced"
+      ]
+    },
+    "ModelConfigSelection": {
+      "type": "object",
+      "properties": {
+        "config_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "config_id",
+        "revision"
+      ]
+    },
+    "ModelConfigSummary": {
+      "type": "object",
+      "properties": {
+        "config_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "mode": {
+          "$ref": "#/$defs/ModelConfigMode"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolKind"
+        }
+      },
+      "required": [
+        "config_id",
+        "revision",
+        "name",
+        "tool",
+        "mode"
+      ]
+    },
+    "OutputFrame": {
+      "type": "object",
+      "properties": {
+        "from_sequence": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "gap_before": {
+          "type": "boolean"
+        },
+        "generation": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "text": {
+          "type": "string"
+        },
+        "to_sequence": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "generation",
+        "from_sequence",
+        "to_sequence",
+        "text",
+        "gap_before"
+      ]
+    },
+    "PairDeviceRequest": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "display_name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "display_name"
+      ]
+    },
+    "PairDeviceResponse": {
+      "type": "object",
+      "properties": {
+        "device_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "expires_at_ms": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "device_id",
+        "display_name",
+        "expires_at_ms"
+      ]
+    },
+    "PostPromptCapabilities": {
+      "description": "These are independent runtime capabilities, not permission to act on a terminal's view.\nThis route never supplies exact-current or automatic PTY input capability.",
+      "type": "object",
+      "properties": {
+        "origin_history": {
+          "type": "boolean"
+        },
+        "recent_observation": {
+          "type": "boolean"
+        },
+        "uuid_actions": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "recent_observation",
+        "origin_history",
+        "uuid_actions"
+      ]
+    },
+    "ProjectAvailability": {
+      "type": "object",
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "project": {
+          "$ref": "#/$defs/ProjectDirectory"
+        }
+      },
+      "required": [
+        "project",
+        "available"
+      ]
+    },
+    "ProjectDirectory": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "project_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "project_id",
+        "name",
+        "path"
+      ]
+    },
+    "ProjectListResult": {
+      "type": "object",
+      "properties": {
+        "model_configs": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ModelConfigSummary"
+          }
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProjectAvailability"
+          }
+        },
+        "recent_only": {
+          "type": "boolean",
+          "default": false
+        },
+        "revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LaunchToolAvailability"
+          }
+        },
+        "workspace_roots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LaunchWorkspaceRoot"
+          }
+        }
+      },
+      "required": [
+        "revision",
+        "projects",
+        "tools"
+      ]
+    },
+    "RecentSessionObservation": {
+      "type": "object",
+      "properties": {
+        "observed_at_ms": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "runtime_generation": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "session_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "runtime_generation",
+        "sequence",
+        "observed_at_ms"
+      ]
+    },
+    "RemoteBindScope": {
+      "type": "string",
+      "enum": [
+        "loopback",
+        "local_network"
+      ]
+    },
+    "RemoteClientMessage": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "generation": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "sequence": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "ack"
+            }
+          },
+          "required": [
+            "type",
+            "generation",
+            "sequence"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "generation": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "input": {
+              "$ref": "#/$defs/HostInputKind"
+            },
+            "operation_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": {
+              "type": "string",
+              "const": "input"
+            }
+          },
+          "required": [
+            "type",
+            "generation",
+            "operation_id",
+            "input"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ping"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "RemoteConversationRead": {
+      "type": "object",
+      "properties": {
+        "conversation": {
+          "$ref": "#/$defs/ConversationSummary"
+        },
+        "error_detail": {
+          "description": "Bounded native error for the current failed turn, never an inferred transcript error.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "history": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConversationHistory"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "image_send": {
+          "type": "boolean"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "record_too_large": {
+          "description": "True when one native record exceeded the hard per-record cap and could not be verified.",
+          "type": "boolean"
+        },
+        "source_truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "conversation",
+        "source_truncated",
+        "image_send"
+      ]
+    },
+    "RemoteDeviceResponse": {
+      "type": "object",
+      "properties": {
+        "device_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "expires_at_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "paired_at_ms": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "revoked_at_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "state": {
+          "$ref": "#/$defs/RemoteDeviceState"
+        }
+      },
+      "required": [
+        "device_id",
+        "display_name",
+        "paired_at_ms",
+        "revision",
+        "state"
+      ]
+    },
+    "RemoteDeviceState": {
+      "type": "string",
+      "enum": [
+        "active",
+        "expired",
+        "revoked"
+      ]
+    },
+    "RemoteErrorBody": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ]
+    },
+    "RemoteErrorResponse": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/RemoteErrorBody"
+        }
+      },
+      "required": [
+        "error"
+      ]
+    },
+    "RemoteEvent": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/RemoteEventKind"
+        },
+        "sequence": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "sequence",
+        "kind"
+      ]
+    },
+    "RemoteEventKind": {
+      "type": "string",
+      "enum": [
+        "sessions_changed"
+      ]
+    },
+    "RemoteEvents": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RemoteEvent"
+          }
+        },
+        "from_sequence": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "gap": {
+          "type": "boolean"
+        },
+        "generation": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "to_sequence": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "generation",
+        "from_sequence",
+        "to_sequence",
+        "gap",
+        "events"
+      ]
+    },
+    "RemoteEventsCursor": {
+      "description": "Query for the authenticated metadata-only invalidation feed.",
+      "type": "object",
+      "properties": {
+        "after": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "generation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false
+    },
+    "RemoteFileChunk": {
+      "description": "Response of `GET /v1/files/chunk?path=&offset=` (ADR0504): part of a video for the relay.",
+      "type": "object",
+      "properties": {
+        "data": {
+          "description": "At most 2 MiB, base64; empty at or past the end.",
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "size",
+        "offset",
+        "data"
+      ]
+    },
+    "RemoteFileKind": {
+      "description": "What `GET /v1/files?path=` found (ADR0491). Content is read only when the user opens it.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "image",
+            "text",
+            "binary",
+            "too_large"
+          ]
+        },
+        {
+          "description": "ADR0504: a video the phone plays from `/v1/files/stream` or `/v1/files/chunk`.",
+          "type": "string",
+          "const": "video"
+        },
+        {
+          "description": "Missing, a directory, unreadable or not a regular file.",
+          "type": "string",
+          "const": "unavailable"
+        }
+      ]
+    },
+    "RemoteFileLocateRequest": {
+      "description": "Body of `POST /v1/files/locate` (ADR0504): absolute or `~` candidates, tried in order.",
+      "type": "object",
+      "properties": {
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "candidates"
+      ]
+    },
+    "RemoteFileLocation": {
+      "description": "Response of `POST /v1/files/locate`: the first candidate that is a readable regular file.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RemoteFileView": {
+      "description": "Response of `GET /v1/files?path=` (ADR0491).",
+      "type": "object",
+      "properties": {
+        "data": {
+          "description": "Image bytes, base64.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/RemoteFileKind"
+        },
+        "mime": {
+          "description": "Image or video MIME type, chosen from the extension.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "text": {
+          "description": "UTF-8 text without BOM, at most the first 512 KiB.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncated": {
+          "description": "The text stops before the end of the file.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "size",
+        "kind"
+      ]
+    },
+    "RemoteImageMessageRequest": {
+      "type": "object",
+      "properties": {
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "text",
+        "images"
+      ]
+    },
+    "RemoteInputAcknowledgement": {
+      "type": "object",
+      "properties": {
+        "acknowledgement": {
+          "$ref": "#/$defs/HostInputAck"
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "$ref": "#/$defs/RemoteInputAcknowledgementKind"
+        }
+      },
+      "required": [
+        "type",
+        "operation_id",
+        "acknowledgement"
+      ]
+    },
+    "RemoteInputAcknowledgementKind": {
+      "type": "string",
+      "enum": [
+        "input_ack"
+      ]
+    },
+    "RemoteReadyKind": {
+      "type": "string",
+      "enum": [
+        "ready"
+      ]
+    },
+    "RemoteSessionCloseRequest": {
+      "description": "Body of `POST /v1/sessions/{session_id}/close` (ADR0554).",
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "operation_id"
+      ]
+    },
+    "RemoteSessionCloseResult": {
+      "description": "Response of `POST /v1/sessions/{session_id}/close` (ADR0554).",
+      "type": "object",
+      "properties": {
+        "accepted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "accepted"
+      ]
+    },
+    "RemoteSessionGuardRequest": {
+      "description": "Body of `POST /v1/sessions/{session_id}/guard` (ADR0554).",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "enabled"
+      ]
+    },
+    "RemoteSessionGuardResult": {
+      "description": "Response of `POST /v1/sessions/{session_id}/guard` (ADR0554).",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ]
+    },
+    "RemoteSessionMessageRequest": {
+      "description": "Body of `POST /v1/sessions/{session_id}/messages`.",
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation_id",
+        "text"
+      ]
+    },
+    "RemoteSessionStopRequest": {
+      "description": "Body of `POST /v1/sessions/{session_id}/stop`.",
+      "type": "object",
+      "properties": {
+        "native_turn_id": {
+          "type": "string"
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "operation_id",
+        "native_turn_id"
+      ]
+    },
+    "RemoteSessionSwitchRequest": {
+      "description": "Body of `POST /v1/sessions/{session_id}/switch-to-built-in` (ADR0488).",
+      "type": "object",
+      "properties": {
+        "expected_latest_message_id": {
+          "description": "The newest message the phone showed when the user confirmed; any change refuses.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "operation_id"
+      ]
+    },
+    "RemoteSocketReady": {
+      "type": "object",
+      "properties": {
+        "generation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "max_unacknowledged_bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "terminal_id": {
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/RemoteReadyKind"
+        }
+      },
+      "required": [
+        "type",
+        "terminal_id",
+        "max_unacknowledged_bytes"
+      ]
+    },
+    "RemoteStatusResponse": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "pairing_available": {
+          "type": "boolean"
+        },
+        "scope": {
+          "$ref": "#/$defs/RemoteBindScope"
+        }
+      },
+      "required": [
+        "enabled",
+        "scope",
+        "pairing_available"
+      ]
+    },
+    "RemoteTerminalSummary": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "terminal_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "terminal_id",
+        "generation",
+        "name",
+        "command",
+        "running"
+      ]
+    },
+    "ResumeState": {
+      "type": "object",
+      "properties": {
+        "from_sequence": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "gap_before": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "from_sequence",
+        "gap_before"
+      ]
+    },
+    "RevokeDeviceRequest": {
+      "type": "object",
+      "properties": {
+        "expected_revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "expected_revision"
+      ]
+    },
+    "SessionOrigin": {
+      "description": "Historical provenance alone grants neither ownership nor current-view authority.",
+      "type": "object",
+      "properties": {
+        "runtime_generation": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "session_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "runtime_generation"
+      ]
+    },
+    "TerminalIntegration": {
+      "description": "Context belongs to one managed tool launch, never to every later command in a shell.\nUnknown routes deliberately fail deserialization instead of falling back to legacy.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "route": {
+              "type": "string",
+              "const": "legacy"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "route"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "capabilities": {
+              "$ref": "#/$defs/PostPromptCapabilities"
+            },
+            "origins": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SessionOrigin"
+              }
+            },
+            "recent": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RecentSessionObservation"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "route": {
+              "type": "string",
+              "const": "codex_post_prompt_v1"
+            },
+            "runtime_generation": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "route",
+            "runtime_generation",
+            "capabilities"
+          ]
+        }
+      ]
+    },
+    "ToolKind": {
+      "type": "string",
+      "enum": [
+        "codex",
+        "claude",
+        "antigravity",
+        "pi"
+      ]
+    },
+    "UuidActionContext": {
+      "description": "Pinned target for owner-aware reading and guard configuration.\nThe session ID already includes the tool/Home namespace; paths stay private.",
+      "type": "object",
+      "properties": {
+        "expected_revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "host_generation": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "native_turn_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runtime_generation": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "terminal_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "terminal_id",
+        "host_generation",
+        "runtime_generation",
+        "expected_revision"
+      ]
+    },
+    "UuidGuardConfigureRequest": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/UuidActionContext"
+        },
+        "request": {
+          "$ref": "#/$defs/GuardConfigureRequest"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "context",
+        "request"
+      ]
+    },
+    "UuidTargetRequest": {
+      "type": "object",
+      "properties": {
+        "host_generation": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "runtime_generation": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "terminal_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "terminal_id",
+        "host_generation",
+        "runtime_generation"
+      ]
+    },
+    "WorkspaceTarget": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "expected_directory": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "session"
+            },
+            "session_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "session_id",
+            "expected_directory"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "host_generation": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "kind": {
+              "type": "string",
+              "const": "terminal"
+            },
+            "terminal_id": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "terminal_id",
+            "host_generation"
+          ]
+        },
+        {
+          "description": "ADR0428: a user-added workspace root, re-resolved and re-checked on every request.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "root"
+            },
+            "root_id": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "root_id"
+          ]
+        }
+      ]
+    }
+  }
+}

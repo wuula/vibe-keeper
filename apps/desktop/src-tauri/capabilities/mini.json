@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "mini",
+  "description": "Local summary window with event subscriptions and appearance sync only",
+  "windows": ["mini"],
+  "permissions": ["core:event:default", "core:window:allow-set-theme"]
+}

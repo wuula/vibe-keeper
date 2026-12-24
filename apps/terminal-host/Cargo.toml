@@ -1,0 +1,31 @@
+[package]
+name = "vibe-terminal-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+portable-pty.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+vibe-platform = { path = "../../crates/platform" }
+vibe-protocol = { path = "../../crates/protocol" }
+vibe-integrations = { path = "../../crates/integrations" }
+
+[dev-dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+tempfile = "3"
+tokio-tungstenite.workspace = true
+uuid.workspace = true
+vibe-remote = { path = "../../crates/remote" }
+vibe-service = { path = "../service" }
+vibe-storage = { path = "../../crates/storage" }
+
+[lints]
+workspace = true

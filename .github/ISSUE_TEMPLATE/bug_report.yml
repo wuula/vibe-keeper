@@ -1,0 +1,42 @@
+name: Bug report
+description: Something is broken
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report vulnerabilities here; see SECURITY.md. Remove keys, tokens, conversations and personal paths first. English or Chinese is fine.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: OS and architecture
+      placeholder: macOS 15.5, Apple Silicon
+    validations:
+      required: true
+  - type: input
+    id: tool
+    attributes:
+      label: AI tool and version
+      placeholder: Claude Code 2.1.x
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots (redacted)

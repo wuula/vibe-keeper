@@ -1,0 +1,33 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+.venv
+node_modules/
+target/
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/binaries/
+release-artifacts/
+*.log
+*.pem
+*.p12
+*.key
+*.sqlite
+*.sqlite-*
+legacy-runtime/
+backups/
+
+# Local Python probe caches
+__pycache__/
+*.py[cod]
+
+# Private working notes, kept out of the public repository
+/AGENTS.md
+/CLAUDE.md
+/.claude/
+/docs/

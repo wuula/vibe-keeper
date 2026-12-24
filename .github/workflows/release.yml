@@ -1,0 +1,79 @@
+name: Unsigned preview release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*-dev*"
+      - "v*-preview*"
+
+env:
+  VIBE_UPDATE_REPOSITORY: ${{ github.repository }}
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.89.0
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm --prefix apps/web ci
+      - name: Build unsigned macOS preview
+        run: scripts/release/build-macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vibe-keeper-macos-unsigned-preview
+          path: |
+            target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            target/universal-apple-darwin/release/bundle/release-manifest-macos.json
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.89.0
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm --prefix apps/web ci
+      - name: Build unsigned Windows preview
+        shell: pwsh
+        run: scripts/release/build-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vibe-keeper-windows-unsigned-preview
+          path: |
+            target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+            target/x86_64-pc-windows-msvc/release/release-manifest-windows.json
+
+  publish:
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Publish unsigned prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: true
+          generate_release_notes: true
+          name: "${{ github.ref_name }} (unsigned preview)"
+          body: |
+            Development preview release. Packages are intentionally unsigned.
+            Verify downloaded files against the included SHA-256 manifest before installing.
+          files: artifacts/**

@@ -1,0 +1,31 @@
+[package]
+name = "vibe-integrations"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+base64 = "0.22"
+serde.workspace = true
+serde_json.workspace = true
+toml_edit = "0.25"
+url = "2"
+sha2.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+uuid.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+vibe-platform = { path = "../platform" }
+vibe-i18n = { path = "../i18n" }
+vibe-protocol = { path = "../protocol" }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
