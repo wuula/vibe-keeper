@@ -48,13 +48,17 @@ fn transcript_must_be_the_exact_brain_path_of_its_conversation() {
         agy_transcript_file(&home, id(), &path.with_file_name("transcript.jsonl")),
         None
     );
-    let climbing = home
-        .join("brain")
-        .join(ID)
-        .join("..")
-        .join(ID)
-        .join(".system_generated/logs/transcript_full.jsonl");
-    assert_eq!(agy_transcript_file(&home, id(), &climbing), None);
+    // Joining onto a canonical Windows path already resolves `..`.
+    #[cfg(unix)]
+    {
+        let climbing = home
+            .join("brain")
+            .join(ID)
+            .join("..")
+            .join(ID)
+            .join(".system_generated/logs/transcript_full.jsonl");
+        assert_eq!(agy_transcript_file(&home, id(), &climbing), None);
+    }
     assert_eq!(
         agy_transcript_file(&home, id(), Path::new("relative.jsonl")),
         None
@@ -888,8 +892,10 @@ mod questions {
             agy_codex_snapshot(raw.as_bytes(), id(), Path::new("/work"))
                 .map(|bytes| String::from_utf8(bytes).unwrap())
         };
+        let local_image = format!("{}/tmp/in.jpg", if cfg!(windows) { "C:" } else { "" });
+        let reference = format!("(reference only, not imported): image/jpeg {local_image}");
         let text = convert(&[
-            media(step(0, "USER_INPUT", "DONE", "look"), "/tmp/in.jpg"),
+            media(step(0, "USER_INPUT", "DONE", "look"), &local_image),
             step(1, "GENERIC", "RUNNING", "background task"),
             step(2, "GENERIC", "ERROR", "tool failed"),
             step(3, "GENERIC", "CANCELED", "tool stopped"),
@@ -906,7 +912,7 @@ mod questions {
         let mut at = 0;
         for expected in [
             "look",
-            "(reference only, not imported): image/jpeg /tmp/in.jpg",
+            reference.as_str(),
             "(reference only, RUNNING):",
             "background task",
             "(reference only, ERROR):",
@@ -1039,6 +1045,8 @@ fn agy_conversation_metadata_reads_the_last_modification_as_unix_milliseconds() 
 #[test]
 fn agy_conversation_metadata_reads_workspace_status_and_filters_hook_dir() {
     let (_root, home) = home();
+    let drive = if cfg!(windows) { "C:" } else { "" };
+    let slash = if cfg!(windows) { "/" } else { "" };
     let db_path = home.join("conversation_summaries.db");
     let conn = rusqlite::Connection::open(&db_path).unwrap();
     conn.execute_batch(
@@ -1060,7 +1068,9 @@ fn agy_conversation_metadata_reads_workspace_status_and_filters_hook_dir() {
         rusqlite::params![
             main_id.hyphenated().to_string(),
             "Fix Session Loading",
-            r#"["file:///tmp/vibe-keeper-agy-hooks","file:///Users/test/my%20app"]"#,
+            format!(
+                r#"["file://{slash}{drive}/tmp/vibe-keeper-agy-hooks","file://{slash}{drive}/Users/test/my%20app"]"#
+            ),
             "CASCADE_RUN_STATUS_RUNNING",
             1,
             0,
@@ -1073,7 +1083,7 @@ fn agy_conversation_metadata_reads_workspace_status_and_filters_hook_dir() {
         rusqlite::params![
             sub_id.hyphenated().to_string(),
             "Subagent",
-            r#"["file:///Users/test/my%20app"]"#,
+            format!(r#"["file://{slash}{drive}/Users/test/my%20app"]"#),
             "CASCADE_RUN_STATUS_IDLE",
             0,
             0,
@@ -1087,7 +1097,7 @@ fn agy_conversation_metadata_reads_workspace_status_and_filters_hook_dir() {
     assert_eq!(meta.title.as_deref(), Some("Fix Session Loading"));
     assert_eq!(
         meta.working_directory,
-        Some(PathBuf::from("/Users/test/my app"))
+        Some(PathBuf::from(format!("{drive}/Users/test/my app")))
     );
     assert_eq!(meta.status.as_deref(), Some("CASCADE_RUN_STATUS_RUNNING"));
     assert!(meta.not_fully_idle);

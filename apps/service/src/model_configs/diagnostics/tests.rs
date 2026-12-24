@@ -146,7 +146,8 @@ async fn timeout_and_refused_connection_are_classified_without_endpoint_details(
         url,
         &DiagnosticNetwork::Direct {},
         "",
-        Duration::from_secs(1),
+        // Windows retries a refused connection for about two seconds.
+        Duration::from_secs(10),
     )
     .await
     .unwrap();

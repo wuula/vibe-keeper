@@ -320,7 +320,8 @@ mod tests {
         );
         assert_eq!(
             resolve_terminal_path_with_home(
-                outside_file.to_str().unwrap(),
+                // Terminals print plain drive paths, not the canonical `\\?\` form.
+                outside_file.to_str().unwrap().trim_start_matches(r"\\?\"),
                 Some(wd),
                 Some(&home_root)
             )

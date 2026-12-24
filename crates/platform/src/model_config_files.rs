@@ -455,6 +455,8 @@ pub(crate) fn write_new(path: &Path, config: &str) -> Result<(), PlatformError> 
     }
     let mut file = options.open(path).map_err(|_| unsafe_config())?;
     let result = (|| {
+        #[cfg(target_os = "windows")]
+        crate::windows::private_files::claim_from_administrators(path)?;
         verify_private(path, false)?;
         file.write_all(config.as_bytes())
             .and_then(|()| file.sync_all())

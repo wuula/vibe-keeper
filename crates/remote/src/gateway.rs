@@ -2548,6 +2548,15 @@ mod tests {
         assert!(calls.lock().unwrap().reads.is_empty());
     }
 
+    /// An absolute path on the current platform.
+    fn native_path(path: &str) -> String {
+        format!("{}{path}", if cfg!(windows) { "C:" } else { "" })
+    }
+
+    fn native_uri(uri: &str) -> String {
+        uri.replace("path=", if cfg!(windows) { "path=C%3A" } else { "path=" })
+    }
+
     #[tokio::test]
     async fn file_route_requires_auth_and_absolute_or_home_paths() {
         let calls = Arc::new(Mutex::new(FakeConversationCalls::default()));
@@ -2562,7 +2571,11 @@ mod tests {
             status(
                 gateway
                     .router()
-                    .oneshot(request(Method::GET, "/v1/files?path=%2Ftmp%2Fa.md", ""))
+                    .oneshot(request(
+                        Method::GET,
+                        &native_uri("/v1/files?path=%2Ftmp%2Fa.md"),
+                        ""
+                    ))
                     .await
                     .unwrap()
             ),
@@ -2593,7 +2606,7 @@ mod tests {
             .router()
             .oneshot(authenticated_request(
                 Method::GET,
-                "/v1/files?path=%2Ftmp%2Fa.md",
+                &native_uri("/v1/files?path=%2Ftmp%2Fa.md"),
                 "",
                 &cookie,
             ))
@@ -2618,7 +2631,10 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(home.status(), StatusCode::OK);
-        assert_eq!(calls.lock().unwrap().files, ["/tmp/a.md", "~/out/a.png"]);
+        assert_eq!(
+            calls.lock().unwrap().files,
+            [native_path("/tmp/a.md").as_str(), "~/out/a.png"]
+        );
     }
 
     #[tokio::test]
@@ -2630,7 +2646,11 @@ mod tests {
             }),
         );
         let stream = |range: Option<&str>, cookie: Option<&str>| {
-            let mut req = request(Method::GET, "/v1/files/stream?path=%2Ftmp%2Fa.mp4", "");
+            let mut req = request(
+                Method::GET,
+                &native_uri("/v1/files/stream?path=%2Ftmp%2Fa.mp4"),
+                "",
+            );
             req.headers_mut().remove(header::ORIGIN);
             if let Some(cookie) = cookie {
                 req.headers_mut()
@@ -2715,7 +2735,7 @@ mod tests {
             .router()
             .oneshot(authenticated_request(
                 Method::GET,
-                "/v1/files/stream?path=%2Ftmp%2Fa.html",
+                &native_uri("/v1/files/stream?path=%2Ftmp%2Fa.html"),
                 "",
                 &cookie,
             ))
@@ -2726,7 +2746,7 @@ mod tests {
             .router()
             .oneshot(authenticated_request(
                 Method::GET,
-                "/v1/files/chunk?path=%2Ftmp%2Fa.mp4&offset=8",
+                &native_uri("/v1/files/chunk?path=%2Ftmp%2Fa.mp4&offset=8"),
                 "",
                 &cookie,
             ))
@@ -2743,7 +2763,7 @@ mod tests {
                 &cookie,
             ))
         };
-        let found = locate(json!({"candidates": ["/a/miss.jpg", "~/hit.jpg", "/hit2.jpg"]}))
+        let found = locate(json!({"candidates": [native_path("/a/miss.jpg"), "~/hit.jpg", native_path("/hit2.jpg")]}))
             .await
             .unwrap();
         assert_eq!(found.status(), StatusCode::OK);
@@ -2751,7 +2771,7 @@ mod tests {
             serde_json::from_slice::<serde_json::Value>(&body(found).await).unwrap(),
             json!({"path": "~/hit.jpg"})
         );
-        let missing = locate(json!({"candidates": ["/a/miss.jpg"]}))
+        let missing = locate(json!({"candidates": [native_path("/a/miss.jpg")]}))
             .await
             .unwrap();
         assert_eq!(

@@ -234,6 +234,8 @@ mod tests {
         let before = fs::metadata(&path).unwrap();
         let file = fs::File::open(&path).unwrap();
         fs::rename(&path, home.join("original")).unwrap();
+        // Windows reuses the old creation time and has coarse timestamps.
+        std::thread::sleep(std::time::Duration::from_millis(50));
         fs::write(&path, "replaced").unwrap();
         assert!(digest_open_file(&path, &file, &before).is_err());
     }

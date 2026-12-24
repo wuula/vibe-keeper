@@ -297,7 +297,8 @@ fn shell_command() -> (PathBuf, Vec<String>) {
 
 async fn read_until(client: &HostProcessClient, needle: &str, mut sequence: u64) -> (String, u64) {
     let mut text = String::new();
-    timeout(Duration::from_secs(10), async {
+    // A cold PowerShell start on a busy machine takes well over ten seconds.
+    let found = timeout(Duration::from_secs(60), async {
         loop {
             let output = client
                 .read_output(64 * 1024, 500)
@@ -311,8 +312,8 @@ async fn read_until(client: &HostProcessClient, needle: &str, mut sequence: u64)
             }
         }
     })
-    .await
-    .expect("output marker timeout");
+    .await;
+    assert!(found.is_ok(), "no {needle:?} in output {text:?}");
     (text, sequence)
 }
 

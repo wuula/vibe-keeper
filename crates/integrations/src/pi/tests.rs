@@ -28,6 +28,11 @@ fn message(id: &str, parent: Option<&str>, message: Value) -> Value {
     serde_json::json!({"type":"message","id":id,"parentId":parent,"timestamp":format!("2026-11-20T00:00:0{}.000Z", id.len() % 10),"message":message})
 }
 
+/// An absolute path on the current platform.
+fn abs(path: &str) -> String {
+    format!("{}{path}", if cfg!(windows) { "C:" } else { "" })
+}
+
 #[test]
 fn session_file_must_sit_two_levels_under_home_sessions_with_a_uuid_name() {
     let (_root, home) = home();
@@ -46,6 +51,8 @@ fn session_file_must_sit_two_levels_under_home_sessions_with_a_uuid_name() {
             .join(format!("x_{ID}.jsonl")),
         home.join("sessions/--p--/x_not-a-uuid.jsonl"),
         home.join(format!("sessions/--p--/x_{ID}.json")),
+        // Joining onto a canonical Windows path already resolves `..`.
+        #[cfg(unix)]
         home.join(format!("sessions/--p--/../--q--/x_{ID}.jsonl")),
         PathBuf::from(format!("sessions/--p--/x_{ID}.jsonl")),
     ] {
@@ -177,11 +184,14 @@ fn mismatched_headers_links_and_missing_files_fail_closed() {
 #[test]
 fn extension_embeds_only_the_helper_and_endpoint_and_never_reads_text() {
     let source = pi_launch_extension(
-        Path::new("/Applications/Vibe Keeper/vibe-keeper"),
+        Path::new(&abs("/Applications/Vibe Keeper/vibe-keeper")),
         "/tmp/ipc/sock",
     )
     .unwrap();
-    assert!(source.contains(r#"const HELPER: string = "/Applications/Vibe Keeper/vibe-keeper";"#));
+    assert!(source.contains(&format!(
+        r#"const HELPER: string = "{}";"#,
+        abs("/Applications/Vibe Keeper/vibe-keeper")
+    )));
     assert!(
         source.contains(
             r#"["pi-hook","event","--service-endpoint-hex","2f746d702f6970632f736f636b"]"#
@@ -203,8 +213,11 @@ fn extension_embeds_only_the_helper_and_endpoint_and_never_reads_text() {
     assert!(source.contains("model_config: MODEL_CONFIG"));
     assert!(!source.contains("__"));
     // A path that looks like a placeholder is embedded verbatim, never expanded.
-    let odd = pi_launch_extension(Path::new("/x/__EVENT_ARGS__"), "e").unwrap();
-    assert!(odd.contains(r#"const HELPER: string = "/x/__EVENT_ARGS__";"#));
+    let odd = pi_launch_extension(Path::new(&abs("/x/__EVENT_ARGS__")), "e").unwrap();
+    assert!(odd.contains(&format!(
+        r#"const HELPER: string = "{}";"#,
+        abs("/x/__EVENT_ARGS__")
+    )));
     // Only the stop reason of the final assistant message leaves pi.
     assert!(!source.contains(".content"));
     assert!(!source.contains("prompt"));
@@ -213,11 +226,11 @@ fn extension_embeds_only_the_helper_and_endpoint_and_never_reads_text() {
         Err(PiError::InvalidPath)
     );
     assert_eq!(
-        pi_launch_extension(Path::new("/x"), ""),
+        pi_launch_extension(Path::new(&abs("/x")), ""),
         Err(PiError::InvalidPath)
     );
     assert_eq!(
-        pi_launch_extension(Path::new("/x\n"), "e"),
+        pi_launch_extension(Path::new(&abs("/x\n")), "e"),
         Err(PiError::InvalidPath)
     );
     let root = tempfile::tempdir().unwrap();
@@ -392,13 +405,15 @@ fn version_is_read_from_stderr_with_the_agent_directory() {
 
 #[test]
 fn global_copy_steps_aside_for_the_launch_copy_and_only_interactive_sessions_report() {
-    let launch = Path::new("/state/pi-launch-extension/vibe-keeper.ts");
-    let global = pi_global_extension(Path::new("/x/vibe-keeper"), "/tmp/s", launch).unwrap();
-    let local = pi_launch_extension(Path::new("/x/vibe-keeper"), "/tmp/s").unwrap();
+    let launch = abs("/state/pi-launch-extension/vibe-keeper.ts");
+    let launch = Path::new(&launch);
+    let global = pi_global_extension(Path::new(&abs("/x/vibe-keeper")), "/tmp/s", launch).unwrap();
+    let local = pi_launch_extension(Path::new(&abs("/x/vibe-keeper")), "/tmp/s").unwrap();
     assert!(global.contains(r#"const ROLE: string = "global";"#));
-    assert!(global.contains(
-        r#"const LAUNCH_EXTENSION: string = "/state/pi-launch-extension/vibe-keeper.ts";"#
-    ));
+    assert!(global.contains(&format!(
+        r#"const LAUNCH_EXTENSION: string = "{}";"#,
+        launch.display()
+    )));
     assert!(global.contains("process.argv.includes(LAUNCH_EXTENSION)) return;"));
     assert!(local.contains(r#"const ROLE: string = "launch";"#));
     assert!(local.contains(r#"const LAUNCH_EXTENSION: string = "";"#));
@@ -409,7 +424,7 @@ fn global_copy_steps_aside_for_the_launch_copy_and_only_interactive_sessions_rep
     }
     assert_eq!(
         pi_global_extension(
-            Path::new("/x/vibe-keeper"),
+            Path::new(&abs("/x/vibe-keeper")),
             "/tmp/s",
             Path::new("relative.ts")
         ),
@@ -421,9 +436,9 @@ fn global_copy_steps_aside_for_the_launch_copy_and_only_interactive_sessions_rep
 fn global_extension_installs_refreshes_and_removes_only_its_own_file() {
     let (_root, home) = home();
     let source = pi_global_extension(
-        Path::new("/x/vibe-keeper"),
+        Path::new(&abs("/x/vibe-keeper")),
         "/tmp/s",
-        Path::new("/state/vibe-keeper.ts"),
+        Path::new(&abs("/state/vibe-keeper.ts")),
     )
     .unwrap();
     let path = pi_global_extension_path(&home);
@@ -448,9 +463,9 @@ fn global_extension_installs_refreshes_and_removes_only_its_own_file() {
     );
     // A new helper path makes the Vibe file outdated; installing refreshes it in place.
     let newer = pi_global_extension(
-        Path::new("/y/vibe-keeper"),
+        Path::new(&abs("/y/vibe-keeper")),
         "/tmp/s",
-        Path::new("/state/vibe-keeper.ts"),
+        Path::new(&abs("/state/vibe-keeper.ts")),
     )
     .unwrap();
     assert_eq!(
@@ -557,9 +572,9 @@ fn a_session_file_names_its_own_agent_directory() {
 #[test]
 fn pi_extension_with_presence_embeds_dir_and_control_metadata() {
     let source = pi_launch_extension_with_presence(
-        Path::new("/Applications/Vibe Keeper/vibe-keeper"),
+        Path::new(&abs("/Applications/Vibe Keeper/vibe-keeper")),
         "/tmp/ipc/sock",
-        Path::new("/tmp/state/pi-presence"),
+        Path::new(&abs("/tmp/state/pi-presence")),
     )
     .unwrap();
     assert!(source.contains("--presence-dir-hex"));
@@ -568,17 +583,17 @@ fn pi_extension_with_presence_embeds_dir_and_control_metadata() {
     assert!(source.contains(r#"cwd: typeof ctx?.cwd === "string" ? ctx.cwd : process.cwd()"#));
     assert_eq!(
         pi_launch_extension_with_presence(
-            Path::new("/x/vibe-keeper"),
+            Path::new(&abs("/x/vibe-keeper")),
             "/tmp/s",
             Path::new("relative"),
         ),
         Err(PiError::InvalidPath)
     );
     let global = pi_global_extension_with_presence(
-        Path::new("/x/vibe-keeper"),
+        Path::new(&abs("/x/vibe-keeper")),
         "/tmp/s",
-        Path::new("/tmp/state/pi-launch-extension/vibe-keeper.ts"),
-        Path::new("/tmp/state/pi-presence"),
+        Path::new(&abs("/tmp/state/pi-launch-extension/vibe-keeper.ts")),
+        Path::new(&abs("/tmp/state/pi-presence")),
     )
     .unwrap();
     assert!(global.contains("--presence-dir-hex"));
@@ -592,7 +607,7 @@ fn pi_presence_record_session_cwd_and_cache_work_safely() {
         &path,
         format!(
             "{}\n{}\n",
-            serde_json::json!({"type":"session","version":3,"id":ID,"timestamp":"2026-11-25T00:00:00Z","cwd":"/Users/test/project"}),
+            serde_json::json!({"type":"session","version":3,"id":ID,"timestamp":"2026-11-25T00:00:00Z","cwd":abs("/Users/test/project")}),
             serde_json::json!({"type":"message","id":"m1","parentId":null,"timestamp":"2026-11-25T00:00:01Z","message":{"role":"user","content":"hello"}}),
         ),
     )
@@ -600,7 +615,7 @@ fn pi_presence_record_session_cwd_and_cache_work_safely() {
     let file = pi_session_file(&home, &path).unwrap();
     assert_eq!(
         read_pi_session_cwd(&file),
-        Some(PathBuf::from("/Users/test/project"))
+        Some(PathBuf::from(abs("/Users/test/project")))
     );
 
     let mut cache = PiSessionCache::default();
@@ -611,7 +626,7 @@ fn pi_presence_record_session_cwd_and_cache_work_safely() {
         &path,
         format!(
             "{}\n{}\n{}\n",
-            serde_json::json!({"type":"session","version":3,"id":ID,"timestamp":"2026-11-25T00:00:00Z","cwd":"/Users/test/project"}),
+            serde_json::json!({"type":"session","version":3,"id":ID,"timestamp":"2026-11-25T00:00:00Z","cwd":abs("/Users/test/project")}),
             serde_json::json!({"type":"message","id":"m1","parentId":null,"timestamp":"2026-11-25T00:00:01Z","message":{"role":"user","content":"hello"}}),
             serde_json::json!({"type":"message","id":"m2","parentId":"m1","timestamp":"2026-11-25T00:00:02Z","message":{"role":"user","content":"second prompt"}}),
         ),
@@ -623,7 +638,7 @@ fn pi_presence_record_session_cwd_and_cache_work_safely() {
     let lock_path = home.join("presence.lock");
     let record = PiPresenceRecord {
         session_file: path,
-        working_directory: PathBuf::from("/Users/test/project"),
+        working_directory: PathBuf::from(abs("/Users/test/project")),
         pi_process: vibe_platform::ProcessIdentity {
             process_id: 10,
             started_at: 20,

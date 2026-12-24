@@ -543,7 +543,11 @@ async fn managed_capability_overrides_and_undeclared_images_cannot_arm_a_turn() 
     .unwrap()
     .with_catalog(
         synthetic_catalog(&gateway),
-        std::path::Path::new("/synthetic/model-catalog.json"),
+        std::path::Path::new(if cfg!(windows) {
+            "C:/synthetic/model-catalog.json"
+        } else {
+            "/synthetic/model-catalog.json"
+        }),
     )
     .unwrap();
     let mut connection = connection.with_routing_guard(config, "/synthetic".to_owned());

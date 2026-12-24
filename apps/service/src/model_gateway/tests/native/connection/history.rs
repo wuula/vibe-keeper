@@ -11,7 +11,11 @@ async fn managed(gateway: &RunningGateway) -> (CodexStdioConnection, Peer) {
     .unwrap()
     .with_catalog(
         synthetic_catalog(gateway),
-        std::path::Path::new("/synthetic/model-catalog.json"),
+        std::path::Path::new(if cfg!(windows) {
+            "C:/synthetic/model-catalog.json"
+        } else {
+            "/synthetic/model-catalog.json"
+        }),
     )
     .unwrap();
     (

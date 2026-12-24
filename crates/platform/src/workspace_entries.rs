@@ -81,6 +81,10 @@ pub fn create_workspace_entry(
         std::io::ErrorKind::AlreadyExists => {
             PlatformError::new(PlatformErrorCode::Conflict, "entry already exists", false)
         }
+        // Windows reports a file name taken by a folder as access denied.
+        std::io::ErrorKind::PermissionDenied if std::fs::symlink_metadata(&path).is_ok() => {
+            PlatformError::new(PlatformErrorCode::Conflict, "entry already exists", false)
+        }
         std::io::ErrorKind::PermissionDenied => PlatformError::new(
             PlatformErrorCode::PermissionDenied,
             "permission denied",

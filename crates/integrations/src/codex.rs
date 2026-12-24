@@ -2125,6 +2125,8 @@ mod tests {
         assert_eq!(changed[0].last_user_preview, "changed");
         assert_eq!((cache.index_rebuilds, cache.file_parses), (1, 2));
 
+        // Directory timestamps are coarse on Windows.
+        std::thread::sleep(std::time::Duration::from_millis(50));
         let unrelated = Uuid::new_v4();
         fs::write(
             sessions.join(format!("rollout-{unrelated}.jsonl")),

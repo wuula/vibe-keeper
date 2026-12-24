@@ -84,6 +84,8 @@ async fn commands_reject_unsafe_roots() {
         GitExecError::Invalid
     );
     let (_temp, repo) = repository();
+    // Joining onto a canonical Windows path already resolves `..`.
+    #[cfg(unix)]
     assert_eq!(
         GitCommand::new(GitAccess::Read, &repo.join("../repository")).unwrap_err(),
         GitExecError::Invalid
@@ -221,6 +223,8 @@ async fn writes_never_wait_for_an_editor_or_a_terminal_prompt() {
     assert!(started.elapsed() < Duration::from_secs(10));
 }
 
+// Windows does not allow `*` in file names.
+#[cfg(unix)]
 #[tokio::test]
 async fn literal_pathspecs_match_names_with_glob_characters() {
     let (_temp, repo) = repository();

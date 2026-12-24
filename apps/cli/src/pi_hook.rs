@@ -335,7 +335,11 @@ mod tests {
 
     #[test]
     fn presence_dir_hex_and_session_id_decode_strictly() {
-        let dir = "/tmp/state/pi-presence";
+        let dir = if cfg!(windows) {
+            "C:/tmp/state/pi-presence"
+        } else {
+            "/tmp/state/pi-presence"
+        };
         let hex = dir.bytes().fold(String::new(), |mut out, b| {
             use std::fmt::Write as _;
             let _ = write!(out, "{b:02x}");
@@ -389,7 +393,10 @@ mod tests {
             });
         let args = vec!["--presence-dir-hex".to_owned(), hex];
         let id = "01a1f6fa-496c-76d9-8478-576bcf870fc7";
-        let session_file = format!("/tmp/agent/sessions/--w--/2026-11-25T00-00-00Z_{id}.jsonl");
+        let drive = if cfg!(windows) { "C:" } else { "" };
+        let work = format!("{drive}/tmp/work");
+        let session_file =
+            format!("{drive}/tmp/agent/sessions/--w--/2026-11-25T00-00-00Z_{id}.jsonl");
         let pi = vibe_platform::ProcessIdentity {
             process_id: 100,
             started_at: 200,
@@ -398,13 +405,12 @@ mod tests {
             process_id: 101,
             started_at: 201,
         };
-        let lock =
-            acquire_control_presence(&args, &session_file, Some("/tmp/work"), None, pi, hook)
-                .expect("presence lock");
+        let lock = acquire_control_presence(&args, &session_file, Some(&work), None, pi, hook)
+            .expect("presence lock");
         let lock_file = presence_dir.join(format!("{id}.lock"));
         let parsed = vibe_integrations::read_pi_presence_record(&lock_file).expect("valid record");
         assert_eq!(parsed.session_file, PathBuf::from(&session_file));
-        assert_eq!(parsed.working_directory, PathBuf::from("/tmp/work"));
+        assert_eq!(parsed.working_directory, PathBuf::from(&work));
         assert_eq!(parsed.pi_process, pi);
         assert_eq!(parsed.hook_process, hook);
         drop(lock);
