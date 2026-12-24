@@ -4,15 +4,47 @@
 
 Manage Codex, Claude Code, Antigravity CLI (`agy`) and pi sessions in one desktop app, and pick them up from your phone's browser.
 
-![Vibe Keeper desktop window (sample data)](.github/images/desktop.png)
+![Vibe Keeper workbench: files, code, a running Claude Code session and the session list (sample data)](.github/images/workbench-en.png)
 
-- **Sessions**: see local AI sessions, conversations and reply status in one place.
-- **Built-in terminals**: start and switch sessions inside the app. Closing the desktop window does not end the AI tools running in them.
-- **Phone access**: read conversations, send messages, and answer questions and approvals from a phone browser. Off by default; requires pairing.
-- **Guarding and schedules**: continue automatically after a failure, or send messages at set times.
-- **Workbench**: file browsing and editing, search, and everyday Git operations.
+## Why Vibe Keeper
+
+- **Close the window, keep the work.** Terminals run outside the desktop window, so closing it does not end the AI tools running in them.
+- **Step away from your desk.** Read replies, send messages and answer approvals from your phone's browser.
+- **No accidental double sends.** When the app cannot confirm that a message arrived, it asks you to check instead of sending it again.
+
+## Features
 
 Supported actions differ between tools; the app shows what is available. The interface is available in English and Chinese.
+
+### Sessions and terminals
+
+- See local sessions grouped by project, with the latest reply and which ones are working or have a finished reply you haven't seen.
+- Start and switch sessions in built-in terminals, or view split panes side by side.
+- Draft prompts in a notepad next to the terminal, and translate text there (needs a model configuration with an API key).
+- Keep an eye on every session in a small always-on-top window.
+- Use a different API address, key and model for each new Codex or Claude Code window, without changing the tool's global settings.
+
+### Phone access
+
+Read conversations, send messages and images, view files, and answer questions and approvals. Off by default; requires pairing.
+
+<img src=".github/images/phone-en.png" alt="Session list and a command approval in the phone browser (sample data)" width="640">
+
+### Automation and notifications
+
+- **Guarding**: continue a session automatically after a failure, following retry rules you set.
+- **Scheduled messages**: send once, at an interval, or daily to a session in a built-in terminal.
+- **Notifications**: get system notifications, or push to a DingTalk or WeCom group, when a reply finishes or fails.
+
+<img src=".github/images/schedules-en.png" alt="Scheduled tasks (sample data)" width="640">
+
+### Files and Git
+
+- Browse, edit and search project files, with quick open and find and replace.
+- Review side-by-side diffs, stage, commit, pull and push.
+- Work with branches, stashes, the commit graph and line-by-line blame, and resolve conflicts in a merge editor.
+
+![Reviewing changes side by side (sample data)](.github/images/git-en.png)
 
 ## Status
 
