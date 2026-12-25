@@ -2,15 +2,23 @@
 
 [简体中文](README.zh-CN.md)
 
-Manage Codex, Claude Code, Antigravity CLI (`agy`) and pi sessions in one desktop app, and pick them up from your phone's browser.
+**All your AI coding tools in one place, and on your phone.**
+
+Vibe Keeper is a desktop workbench for people who code with AI command-line tools. It runs the Codex, Claude Code, Antigravity CLI (`agy`) and pi you already have installed, and keeps the sessions, terminals, files and Git of all your projects together, so you can see at a glance what is working and what has finished.
+
+Away from your desk, use your phone's browser to follow progress, send messages, answer approvals, or start a new session with a different model. Failed tasks can retry automatically, and you get notified when work is done. When one tool runs out of quota, take the context to another and carry on.
 
 ![Vibe Keeper workbench: files, code, a running Claude Code session and the session list (sample data)](.github/images/workbench-en.png)
 
 ## Why Vibe Keeper
 
-- **Close the window, keep the work.** Terminals run outside the desktop window, so closing it does not end the AI tools running in them.
-- **Step away from your desk.** Read replies, send messages and answer approvals from your phone's browser.
-- **No accidental double sends.** When the app cannot confirm that a message arrived, it asks you to check instead of sending it again.
+- **Made for CLI users.** Built-in terminals run the original CLIs you already have, with your existing sign-in, MCP servers, plugins and project rules by default. Slash commands work as usual, and new CLI features are there as soon as you update. Vibe Keeper adds the session list, phone access, notifications and automatic retries on top.
+- **Keep going from your phone.** Follow the conversations on your computer in near real time, send messages, answer approvals and start new sessions from your phone's browser. The computer must stay on and awake.
+- **Switch models from your phone.** Got a new API key while you're out? Enter its address, key and model on your phone and start a session right away. Each session can use its own configuration.
+- **Change tools, keep the conversation.** When one tool fails or runs out of quota, take the context to another and carry on. The original session is not changed.
+- **Retry errors automatically.** Set which errors to retry, how long to wait, how many times, and when to stop.
+- **Get told when it's done.** All four tools can notify you when a reply finishes or fails, on your computer and on your phone, so you don't have to keep checking terminals. Choose from system notifications, phone browser notifications, DingTalk, WeCom, Discord, Slack, Telegram and ntfy.
+- **Start work on a schedule.** Pick an open session or create a new terminal on the spot, write your prompt, and have it sent once, at an interval, or daily.
 
 ## Features
 
@@ -18,25 +26,38 @@ Supported actions differ between tools; the app shows what is available. The int
 
 ### Sessions and terminals
 
-- See local sessions grouped by project, with the latest reply and which ones are working or have a finished reply you haven't seen.
-- Start and switch sessions in built-in terminals, or view split panes side by side.
-- Draft prompts in a notepad next to the terminal, and translate text there (needs a model configuration with an API key).
+- See local sessions grouped by project, including ones started in a system terminal or IDE, with the latest reply and which ones are working or have a finished reply you haven't seen.
+- Start and switch sessions in built-in terminals, or view split panes side by side. Tasks in them continue after you close or quit Vibe Keeper; reopen it to carry on.
+- When the app cannot confirm that a message arrived, it asks you to check instead of sending it again.
+- Draft prompts in a notepad next to the terminal, and translate text there or by selecting it in the terminal (needs a model configuration with an API key).
 - Keep an eye on every session in a small always-on-top window.
-- Use a different API address, key and model for each new Codex or Claude Code window, without changing the tool's global settings.
+- Save configurations with their own API address, key and model, and choose one for each new session without changing the tool's global settings (these sessions do not automatically include your globally installed MCP servers and plugins).
+- Continue a conversation in another tool or configuration. Context is carried over directly where supported; otherwise, including when switching to `agy`, you paste a handoff note into the new window. The original session is not changed.
+- Move a session started in a system terminal or IDE into a built-in terminal, with its context.
+
+<img src=".github/images/switch-en.png" alt="Moving a Codex conversation to Claude Code with its context (sample data)" width="640">
 
 ### Phone access
 
-Read conversations, send messages and images, view files, and answer questions and approvals. Off by default; requires pairing.
+Read conversations, send messages and images, view files, answer questions and approvals, and start sessions. Stop a reply in progress, turn automatic continuation after failures on or off, and compact the context when a conversation gets long (not available for `agy`). You can also add and edit model configurations, including advanced ones. Off by default; requires pairing.
 
 <img src=".github/images/phone-en.png" alt="Session list and a command approval in the phone browser (sample data)" width="640">
 
+Add a model configuration on the phone, then start a session with it:
+
+<img src=".github/images/phone-model-en.png" alt="Adding a model configuration on the phone and starting a session with it (sample data)" width="640">
+
 ### Automation and notifications
 
-- **Guarding**: continue a session automatically after a failure, following retry rules you set.
-- **Scheduled messages**: send once, at an interval, or daily to a session in a built-in terminal.
-- **Notifications**: get system notifications, or push to a DingTalk or WeCom group, when a reply finishes or fails.
+- **Guarding**: continue a session automatically after a failure, following rules you set for matching errors, wait time, number of retries and when to stop.
+- **Scheduled messages**: send once, at an interval, or daily to a session in a built-in terminal. You can open a new terminal while creating the task; it must stay open until the message is sent.
+- **Notifications**: get system notifications, phone browser notifications (HTTPS address required), or messages through DingTalk, WeCom, Discord, Slack, Telegram or ntfy when a reply finishes or fails.
+
+<img src=".github/images/retry-en.png" alt="Retry rules: matching errors, wait time, attempts and stop conditions (sample data)" width="420">
 
 <img src=".github/images/schedules-en.png" alt="Scheduled tasks (sample data)" width="640">
+
+<img src=".github/images/notify-en.png" alt="Push channels in the notification settings (sample data)" width="640">
 
 ### Files and Git
 
@@ -80,11 +101,17 @@ The first build is slow. The development entry point replaces any older developm
 
 ## Security
 
-A paired phone can send messages to the AI tools on your computer and answer their approval requests, so pair only your own devices. The LAN and self-hosted HTTP entries are not encrypted; use them only on networks you trust. See the [security policy](SECURITY.md).
+A paired phone can send messages to the AI tools on your computer, answer their approval requests, and read and change saved model configurations, including API keys and commands they run. Pair only your own devices, and revoke a lost phone on the computer right away. The LAN and self-hosted HTTP entries are not encrypted; use them only on networks you trust. See the [security policy](SECURITY.md).
 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## Community
+
+- [Reddit (r/SideProject)](https://www.reddit.com/r/SideProject/)
+- [LINUX DO](https://linux.do/)
+- [GitHub Issues](https://github.com/wuula/vibe-keeper/issues)
 
 ## License
 
