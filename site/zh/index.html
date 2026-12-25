@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vibe Keeper：一处管理 Codex、Claude Code、Antigravity CLI 和 pi</title>
+  <meta name="description" content="为 AI 编程 CLI 用户做的桌面工作台。所有会话一眼看清，离开电脑用手机接着干。">
+  <link rel="canonical" href="https://vibekeeper.app/zh/">
+  <link rel="alternate" hreflang="en" href="https://vibekeeper.app/">
+  <link rel="alternate" hreflang="zh-CN" href="https://vibekeeper.app/zh/">
+  <link rel="alternate" hreflang="x-default" href="https://vibekeeper.app/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Vibe Keeper：一处管理 Codex、Claude Code、Antigravity CLI 和 pi">
+  <meta property="og:description" content="为 AI 编程 CLI 用户做的桌面工作台。所有会话一眼看清，离开电脑用手机接着干。">
+  <meta property="og:url" content="https://vibekeeper.app/zh/">
+  <meta property="og:image" content="https://vibekeeper.app/images/share-zh.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#c9dcff">
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="apple-touch-icon" href="../icon-180.png">
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+  <div class="top">
+    <header class="wrap">
+      <nav>
+        <a class="brand" href="./"><img src="../favicon.svg" width="32" height="32" alt="">Vibe Keeper</a>
+        <a class="wide" href="#day">能做什么</a>
+        <a class="wide" href="#install">安装</a>
+        <a href="https://github.com/wuula/vibe-keeper">GitHub</a>
+        <a href="../" lang="en" hreflang="en">English</a>
+      </nav>
+    </header>
+    <section class="wrap hero" id="main">
+      <h1><span><b>多个 AI 编程工具，</b><b>一处管理，</b></span> <span>手机也能接着干。</span></h1>
+      <p class="lead">Vibe Keeper 直接运行你已安装的 Codex、Claude Code、Antigravity CLI 和 pi。在电脑上一眼看清所有会话，离开后用手机浏览器接着干。</p>
+      <div class="actions">
+        <a class="button main" href="#install">下载预览版</a>
+        <a class="button" href="https://github.com/wuula/vibe-keeper">在 GitHub 上查看</a>
+      </div>
+      <p class="note">免费开源。预览版暂未签名，首次打开需要手动放行。</p>
+      <div class="stage">
+        <img class="shot" src="../images/workbench-zh.webp" width="2000" height="1250" alt="桌面工作台：项目文件、代码、运行中的 Claude Code 会话和会话列表">
+        <img class="phone" src="../images/phone-list-zh.webp" width="740" height="1492" alt="手机浏览器中的会话列表">
+      </div>
+    </section>
+  </div>
+  <main>
+    <section class="wrap day" id="day">
+      <h2>用 Vibe Keeper 的一天</h2>
+      <p class="intro">工具还是原来的工具，登录、命令和设置都不变，其余的事交给 Vibe Keeper。截图均为示例数据。</p>
+      <ol>
+        <li>
+          <div class="words">
+            <time>09:30</time>
+            <h3>坐下来，照常用你熟悉的 CLI</h3>
+            <p>内置终端里跑的就是原版工具，默认沿用你现有的登录、MCP、插件和项目规则。斜杠命令照常输入，CLI 更新后的新功能也能直接用。</p>
+            <p class="fine">并排查看改动，暂存、提交、推送都不用离开窗口。</p>
+          </div>
+          <div><img class="shot" src="../images/git-zh.webp" width="1800" height="1125" alt="上方并排查看改动，下方是运行中的终端会话" loading="lazy"></div>
+        </li>
+        <li>
+          <div class="words">
+            <time>12:10</time>
+            <h3>排队买饭时，顺手批准一条命令</h3>
+            <p>用手机浏览器打开对话，进度近实时更新。发消息、发图片、处理审批，或者新开一个会话。</p>
+          </div>
+          <div class="phones">
+            <img class="phone" src="../images/phone-list-zh.webp" width="740" height="1492" alt="手机上的会话列表" loading="lazy">
+            <img class="phone" src="../images/phone-approval-zh.webp" width="740" height="1492" alt="手机上等待审批的命令" loading="lazy">
+          </div>
+        </li>
+        <li>
+          <div class="words">
+            <time>14:40</time>
+            <h3>额度用完了，带着上下文换个工具</h3>
+            <p>某个工具报错或额度用完时，换到另一个工具接着聊，原会话不受影响。</p>
+            <p class="fine">工具支持时直接携带上下文；不支持时（包括切换到 agy），把交接说明粘贴过去即可。</p>
+          </div>
+          <div><img class="shot" src="../images/switch-zh.webp" width="1400" height="990" alt="选择另一个工具和配置，并携带上下文" loading="lazy"></div>
+        </li>
+        <li>
+          <div class="words">
+            <time>15:20</time>
+            <h3>拿到新密钥，手边只有手机</h3>
+            <p>在手机上填好地址、密钥和模型，马上就能用它新开会话。每个会话可以用不同的配置，不改动工具的全局设置。</p>
+          </div>
+          <div class="phones">
+            <img class="phone" src="../images/phone-config-zh.webp" width="740" height="1638" alt="在手机上添加模型配置" loading="lazy">
+            <img class="phone" src="../images/phone-new-zh.webp" width="740" height="1638" alt="用新配置新建会话" loading="lazy">
+          </div>
+        </li>
+        <li>
+          <div class="words">
+            <time>17:05</time>
+            <h3>网络断了，它自己重试</h3>
+            <p>哪些错误要重试、等多久、试几次、何时停止，都由你定。</p>
+          </div>
+          <div class="shot crop"><img src="../images/retry-zh.webp" width="1100" height="1674" alt="重试规则：匹配的错误、等待时间和次数" loading="lazy"></div>
+        </li>
+        <li>
+          <div class="words">
+            <time>18:30</time>
+            <h3>做完了，会叫你</h3>
+            <p>四种工具回复完成或失败都能通知你，不用反复切回终端看进度。</p>
+            <p class="fine">支持系统通知、手机网页通知、钉钉、企业微信、Discord、Slack、Telegram 和 ntfy。</p>
+          </div>
+          <div><img class="shot" src="../images/notify-zh.webp" width="1400" height="1019" alt="通知设置中的推送渠道" loading="lazy"></div>
+        </li>
+        <li>
+          <div class="words">
+            <time>09:00</time>
+            <h3>第二天，到点自动开工</h3>
+            <p>选一个已打开的会话，或当场新建一个终端，写好提示词，按单次、固定间隔或每天自动发送。</p>
+            <p class="fine">到发送时间之前，终端需保持打开。</p>
+          </div>
+          <div><img class="shot" src="../images/schedules-zh.webp" width="1400" height="1067" alt="每天、按间隔和单次的定时任务" loading="lazy"></div>
+        </li>
+      </ol>
+    </section>
+    <section class="wrap details">
+      <h2>还有这些小地方</h2>
+      <dl>
+        <div><dt>退出软件，任务不停</dt><dd>关闭或退出 Vibe Keeper 后，内置终端里的任务仍会继续，重新打开就能接着用。</dd></div>
+        <div><dt>别处开的会话也能看到</dt><dd>在系统终端或 IDE 里启动的会话也会出现在列表中，还能带着上下文转到内置终端。</dd></div>
+        <div><dt>不会重复发送</dt><dd>无法确认消息是否送达时，会提示你核对，不会自动重发。</dd></div>
+        <div><dt>文件和 Git 都在</dt><dd>编辑和搜索项目文件，查看提交图和逐行追溯，在合并编辑器里解决冲突。</dd></div>
+        <div><dt>终端旁边有便签</dt><dd>在便签里慢慢写提示词，还能用你自己的模型翻译草稿或终端里选中的文字。</dd></div>
+        <div><dt>置顶小窗</dt><dd>在别的软件里工作时，也能随时看到所有会话的状态。</dd></div>
+      </dl>
+    </section>
+    <section class="know">
+      <div class="wrap">
+        <h2>使用前请了解</h2>
+        <ul>
+          <li>用手机访问时，电脑需要保持开机和唤醒。</li>
+          <li>手机访问默认关闭。配对后的手机可以向 AI 工具发消息、回答审批、修改已保存的 API 密钥，请只配对自己的设备。</li>
+          <li>局域网和自有服务器的 HTTP 连接不加密，推荐使用 Tailscale。</li>
+          <li>不同工具支持的操作不完全相同，以界面显示为准。</li>
+          <li><a href="https://github.com/wuula/vibe-keeper/blob/main/SECURITY.md">查看安全政策（英文）</a></li>
+        </ul>
+      </div>
+    </section>
+    <section class="wrap details install" id="install">
+      <h2>安装预览版</h2>
+      <p class="intro">安装包暂未签名，首次打开时系统会拦截，需要手动放行。macOS 上通常只需要这一次，以后在应用内更新即可。请只从 GitHub Releases 下载。</p>
+      <dl>
+        <div><dt>macOS 13 及以上</dt><dd>把应用拖到“应用程序”后打开一次，在提示中点“完成”；再到“系统设置 → 隐私与安全性”，在页面下方点“仍要打开”。</dd></div>
+        <div><dt>Windows 10 22H2 / 11 x64</dt><dd>如果出现“Windows 已保护你的电脑”，点“更多信息 → 仍要运行”。真机功能待验证。</dd></div>
+      </dl>
+      <div class="actions"><a class="button main" href="https://github.com/wuula/vibe-keeper/releases">打开 GitHub Releases</a></div>
+    </section>
+    <section class="wrap start" id="start">
+      <h2>或者从源码运行</h2>
+      <div class="cols">
+        <div class="code">
+          <button class="copy" type="button" data-copied="已复制" hidden>复制</button>
+          <pre tabindex="0"><code>git clone https://github.com/wuula/vibe-keeper.git
+cd vibe-keeper
+npm --prefix apps/web ci
+npm --prefix apps/web run build
+npm run dev:client</code></pre>
+        </div>
+        <div class="side">
+          <p>需要 Rust、Node.js 20.19+、npm 10+，以及 <a href="https://v2.tauri.app/start/prerequisites/">Tauri 2 的系统依赖</a>。首次编译较慢。</p>
+          <p>启动后点击“新建会话”，选择项目目录和 AI 工具就能开始。缺少工具时，会给出安装命令。</p>
+          <table>
+            <tr><th scope="row">macOS 13+</th><td>主要平台</td></tr>
+            <tr><th scope="row">Windows 10 22H2 / 11 x64</th><td>可构建，真机功能待验证</td></tr>
+            <tr><th scope="row">Linux</th><td>不支持</td></tr>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/wuula/vibe-keeper">GitHub</a></li>
+        <li><a href="https://github.com/wuula/vibe-keeper/issues">反馈问题</a></li>
+        <li><a href="https://github.com/wuula/vibe-keeper/blob/main/SECURITY.md">安全政策</a></li>
+        <li><a href="https://www.reddit.com/r/SideProject/">r/SideProject</a></li>
+        <li><a href="https://linux.do/">LINUX DO</a></li>
+      </ul>
+      <p>MIT 许可证。Vibe Keeper 是独立项目，与 OpenAI、Anthropic、Google 无隶属关系；相关名称和标志归各自所有者。</p>
+    </div>
+  </footer>
+  <script src="../copy.js" defer></script>
+</body>
+</html>
