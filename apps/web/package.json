@@ -1,7 +1,7 @@
 {
   "name": "@vibe-keeper/web",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "homepage": "https://vibekeeper.app",
   "type": "module",
   "scripts": {
