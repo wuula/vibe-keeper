@@ -20,6 +20,7 @@ export function fileBrowserKey(target: WorkspaceTarget, directory: string) {
   return JSON.stringify(target.kind === "terminal"
     ? [target.kind, target.terminal_id, target.host_generation, directory]
     : target.kind === "root" ? [target.kind, target.root_id, directory]
+    : target.kind === "local_file" ? [target.kind, target.directory, directory]
     : [target.kind, target.session_id, target.expected_directory, directory]);
 }
 

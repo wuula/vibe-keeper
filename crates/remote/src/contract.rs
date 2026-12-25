@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use vibe_protocol::{HostGeneration, HostInputAck, HostInputKind, OperationId};
+use vibe_protocol::{HostGeneration, HostInputAck, HostInputKind, OperationId, Revision};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RemoteStatusResponse {
@@ -260,6 +260,85 @@ pub struct RemoteSessionGuardRequest {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RemoteSessionGuardResult {
     pub enabled: bool,
+}
+
+/// Body of `POST /v1/model-configs/{config_id}/remove` and `/diagnose` (ADR0578).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteModelConfigTarget {
+    pub expected_revision: Revision,
+}
+
+/// One finished conversation in a tool's own records on the computer (ADR0581).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RemotePastSession {
+    pub session_id: vibe_protocol::ToolSessionId,
+    pub tool: vibe_protocol::ToolKind,
+    pub title: String,
+    pub working_directory: std::path::PathBuf,
+    pub updated_at_ms: u64,
+    /// Which configuration continuing it uses; absent when its origin is unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch_config: Option<vibe_protocol::ConversationLaunchConfig>,
+}
+
+/// `GET /v1/past-sessions`, newest first (ADR0581).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RemotePastSessionList {
+    pub sessions: Vec<RemotePastSession>,
+    /// Pass as `before` to read older conversations; null when there are none.
+    pub next_cursor: Option<String>,
+}
+
+/// Query of `GET /v1/past-sessions`; `q` covers all history, not only the last days.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RemotePastSessionQuery {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+}
+
+/// Why a readable past conversation cannot be continued now (ADR0581).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RemoteResumeUnavailableReason {
+    DirectoryMissing,
+    ToolUnavailable,
+    WorkspaceUntrusted,
+    AlreadyOpen,
+    /// Whether it is open elsewhere could not be determined.
+    Unconfirmed,
+}
+
+/// `GET /v1/past-sessions/{session_id}`: its newest messages. Older ones use the ordinary
+/// session history route.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RemotePastSessionRead {
+    pub session: RemotePastSession,
+    #[serde(flatten)]
+    pub page: vibe_protocol::ConversationHistoryPage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_unavailable_reason: Option<RemoteResumeUnavailableReason>,
+}
+
+/// Body of `POST /v1/past-sessions/{session_id}/resume` (ADR0581).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RemotePastSessionResumeRequest {
+    pub operation_id: OperationId,
+}
+
+/// Body of `POST /v1/sessions/{session_id}/branch` (ADR0582).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteSessionBranchRequest {
+    pub operation_id: OperationId,
+    /// An assistant message from the history of this session.
+    pub message_id: String,
 }
 
 /// Body of `POST /v1/sessions/{session_id}/compact` (ADR0577).

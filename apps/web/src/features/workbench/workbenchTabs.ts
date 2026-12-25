@@ -1,3 +1,4 @@
+import { isLocalFileRoot } from "../workspace/api";
 import { EDITOR_GROUPS_MAX, type EditorGroups } from "./editorGroups";
 import { FILE_TABS_MAX, fileTabKey, type FileTab } from "./fileTabs";
 import { scratchIndex, scratchKey } from "./scratchTexts";
@@ -24,6 +25,8 @@ export function serializeWorkbenchTabs(state: EditorGroups, files: readonly File
   const byKey = new Map(files.map(file => [file.key, file]));
   const toSaved = (key: string): SavedTab | null => {
     const file = byKey.get(key);
+    // ADR0583: files outside the roots are not brought back after a restart.
+    if (file && isLocalFileRoot(file.rootId)) return null;
     if (file) return { kind: "file", rootId: file.rootId, rootPath: file.rootPath, relative: file.relative };
     const index = scratchIndex(key);
     return index === null ? null : { kind: "scratch", index };

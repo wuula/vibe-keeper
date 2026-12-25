@@ -113,6 +113,58 @@ pub(crate) fn page_limit(
     Ok(slice_limit(history, source_truncated, limit))
 }
 
+/// ADR0582: the finished Codex turn that contains the assistant message `message`.
+pub(crate) fn codex_turn(
+    files: Vec<HistoryFile>,
+    message: &str,
+) -> Result<crate::BranchPoint, crate::BranchError> {
+    use crate::BranchError as E;
+    let mut chosen: Option<String> = None;
+    let mut finished = false;
+    let mut latest_turn = true;
+    for file in files {
+        let window = crate::jsonl::window(&file.path, file.budget).map_err(|_| E::Unavailable)?;
+        let mut collector = crate::history::HistoryCollector::default();
+        let mut offset = 0;
+        for line in window.bytes.split_inclusive(|b| *b == b'\n') {
+            collector.set_record_identity(
+                &file.record_namespace,
+                window.original_offset(offset),
+                line,
+            );
+            offset += line.len() as u64;
+            if !line.ends_with(b"\n") || line.iter().all(u8::is_ascii_whitespace) {
+                continue;
+            }
+            let record: serde_json::Value =
+                serde_json::from_slice(line).map_err(|_| E::Unavailable)?;
+            let payload = &record["payload"];
+            let ends = record["type"] == "event_msg"
+                && matches!(
+                    payload["type"].as_str(),
+                    Some("task_complete" | "turn_aborted")
+                );
+            finished |= ends && chosen.is_some() && chosen.as_deref() == collector.turn();
+            collector.codex(&record);
+            if collector.record_id() == Some(message) {
+                if payload["role"] != "assistant" && payload["type"] != "agent_message" {
+                    return Err(E::ReplyMissing);
+                }
+                chosen = Some(collector.turn().ok_or(E::Unavailable)?.to_owned());
+            } else if let (Some(chosen), Some(turn)) = (&chosen, collector.turn())
+                && chosen != turn
+            {
+                latest_turn = false;
+            }
+        }
+    }
+    let id = chosen.ok_or(E::ReplyMissing)?;
+    if latest_turn && !finished {
+        return Err(E::Unfinished);
+    }
+    Ok(crate::BranchPoint { id, latest_turn })
+}
+
 fn slice_limit(
     mut history: ConversationHistory,
     source_truncated: bool,

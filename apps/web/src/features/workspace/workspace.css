@@ -111,7 +111,6 @@
 .terminal-clipboard-feedback.warning { color:var(--warning-text); }
 
 .terminal-paste-preview { display:block; width:100%; margin-top:12px; max-height:40vh; font-family:var(--mono); }
-.terminal-link-target { display:block; max-height:30vh; overflow:auto; overflow-wrap:anywhere; padding:10px; background:var(--bg-canvas); }
 .terminal-screen { flex:1; min-width:0; min-height:160px; overflow:hidden; }
 .terminal-screen .xterm { height:100%; }
 .terminal-screen .xterm-viewport { overscroll-behavior:contain; }

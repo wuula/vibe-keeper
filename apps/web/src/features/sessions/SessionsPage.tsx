@@ -7,13 +7,13 @@ import { WorkspaceRoots, type WorkspaceRevealRequest } from "../workbench/Worksp
 import { dropFileContent, fileTabKey, fileTextForSaveAs, markFileOpen, openFileTab, type FileTab } from "../workbench/fileTabs";
 import { trackSaveAsAvailability } from "../workbench/saveAsAvailability";
 import { flushScratch, forgetScratch, markScratchSavedAs, markScratchStored, nextScratchIndex, scratchFilesChanged, scratchFilesVersion, scratchHasFile, scratchIndex, scratchKey, scratchText, subscribeScratch } from "../workbench/scratchTexts";
-import { FILE_WRITE_MAX_BYTES, SCRATCH_MAX_ITEMS, base64Utf8, fileStat, listFiles, listWorkspaceRoots, revealFile, rootTarget, saveTextAs, scratchDelete, scratchList, scratchRead, utf8Base64 } from "../workspace/api";
-import { rootFileForLink } from "../workbench/terminalFileLinks";
+import { FILE_WRITE_MAX_BYTES, SCRATCH_MAX_ITEMS, base64Utf8, fileStat, findFiles, isLocalFileRoot, listFiles, listWorkspaceRoots, localFileRoot, revealFile, revealTerminalPath, rootIdTarget, rootTarget, saveTextAs, scratchDelete, scratchList, scratchRead, utf8Base64 } from "../workspace/api";
+import { filesEndingWith, rootFileForLink, splitLocalFile } from "../workbench/terminalFileLinks";
 import { QuickOpen, type CommandPaletteItem } from "../workbench/QuickOpen";
 import { extractSymbols } from "../workbench/symbols";
 import { editorPreferences, setEditorPreferences, toggleEditorWrap } from "../workbench/editorPreferences";
 import { scopeWorkspaceSearchFolder, WorkspaceSearch } from "../workbench/WorkspaceSearch";
-import type { TerminalFileLinkHandler, TerminalRecordReader } from "../workspace/terminalActions";
+import { disguisesUrl, type TerminalLinkHandler, type TerminalLinkTarget, type TerminalRecordReader } from "../workspace/terminalActions";
 import type { FileReveal } from "../workbench/FileViewer";
 import { allKeys, canSplit, closeTabs as closeGroupTabs, emptyEditorGroups, focusGroup, focusedTab, groupOf, moveTab, newGroupId, openSplitCopy, openTab, reorderTab, selectTab as selectGroupTab, sortPinnedInGroup, splitRight, type EditorGroups } from "../workbench/editorGroups";
 import { chordFromEvent, getShortcut, isRecordingShortcut, shouldYieldToTerminal, shortcutLabel, type ShortcutId } from "../shortcuts/shortcuts";
@@ -495,7 +495,7 @@ export function SessionsPage({ closures, openRequest, miniAction, snapshot, muta
           // A failed root list keeps the entry for the next try; a missing root or file skips it.
           let roots: WorkspaceRoot[];
           try { roots = (await listWorkspaceRoots()).roots; } catch { closedTabs.current = [entry, ...closedTabs.current]; return; }
-          const root = roots.find(row => row.id === entry.rootId && row.available && !row.scratch);
+          const root = isLocalFileRoot(entry.rootId) ? localFileRoot(entry.rootPath) : roots.find(row => row.id === entry.rootId && row.available && !row.scratch);
           if (!root) continue;
           try { await fileStat(rootTarget(root), entry.relative); } catch { continue; }
           setGroups(current => focusGroup(current, entry.groupId));
@@ -556,7 +556,7 @@ export function SessionsPage({ closures, openRequest, miniAction, snapshot, muta
     onReveal: (key: string) => {
       const file = latestFileTabs.current.find(tab => tab.key === key);
       if (!file) return;
-      void revealFile({ kind: "root", root_id: file.rootId }, file.relative)
+      void revealFile(rootIdTarget(file.rootId), file.relative)
         .then(result => { if (!result?.accepted) throw new Error(); })
         .catch(() => announce(t("系统操作未确认，请先核对系统；不会自动重试。"), "warning"));
     },
@@ -883,7 +883,7 @@ export function SessionsPage({ closures, openRequest, miniAction, snapshot, muta
     autoGroups.setRoots(roots);
     setScratchDirectory(roots.find(root => root.scratch)?.path ?? null);
     const ids = new Set(roots.map(root => root.id));
-    const gone = latestFileTabs.current.filter(tab => !ids.has(tab.rootId)).map(tab => tab.key);
+    const gone = latestFileTabs.current.filter(tab => !ids.has(tab.rootId) && !isLocalFileRoot(tab.rootId)).map(tab => tab.key);
     if (gone.length) closeTabs(new Set(gone));
   };
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -1430,32 +1430,67 @@ export function SessionsPage({ closures, openRequest, miniAction, snapshot, muta
   const activeJumpName = activeFile?.name ?? (activeScratchIndex !== null ? scratchTitle(activeScratchIndex) : null);
   saveAsMenu.current = () => saveTabAs(visibility.top ? focusedTab(groups) : null);
   const handoffNotice = handoff && workspaceEntry && terminalKey(workspaceEntry.terminal) === handoff.newKey && (handoff.external ? workspaceSessions.some(row => row.id === handoff.sourceId && !row.stale) : embedded.some(row => terminalKey(row.terminal) === handoff.oldKey)) ? <div className="handoff-notice" role="status"><p><strong>{t("已在新窗口继续对话。")}</strong> {workspaceSessions.find(row => row.id === handoff.sourceId)?.status === "working" ? t("旧窗口「{name}」仍在回复，关闭会中断它。", { name: handoff.oldName }) : handoff.external ? t("外部终端里的原会话「{name}」仍在运行。不再需要的话可以关闭。", { name: handoff.oldName }) : t("旧窗口「{name}」仍在运行。不再需要的话可以关闭，原对话记录会保留在列表里。", { name: handoff.oldName })}</p><div className="handoff-actions"><button type="button" className="button subtle" onClick={keepOld}>{t("暂不关闭")}</button><button type="button" className={workspaceSessions.find(row => row.id === handoff.sourceId)?.status === "working" ? "button danger" : "button primary"} disabled={!online} onClick={closeOld}>{handoff.external ? t("关闭原会话") : t("关闭旧窗口")}</button></div></div> : undefined;
-  // ADR0446/ADR0547: any file inside a workspace root opens in the built-in viewer tab (matching
-  // clicking it in the directory tree); any folder inside a root expands and reveals in the tree.
-  // Paths outside workspace roots fall back to the confirmation + system open dialog.
-  const openTerminalFileLink: TerminalFileLinkHandler = async (terminal, link) => {
+  // ADR0446/ADR0547/ADR0583: every file a terminal names opens in the built-in viewer tab, which offers
+  // the default application and "open with" for formats it cannot show. A folder inside a root is
+  // revealed in the tree. Resolves false when no such file or folder is reachable in the workbench.
+  const openTerminalFile = async (terminal: Parameters<TerminalLinkHandler>[0], link: Extract<TerminalLinkTarget, { kind: "file" }>): Promise<boolean> => {
     if (!isTauri || snapshot.connection !== "connected") return false;
     let roots: WorkspaceRoot[];
     try { roots = (await listWorkspaceRoots()).roots; } catch { return false; }
-    const match = rootFileForLink(roots, terminal.working_directory, link.value);
-    if (!match) return false;
-    if (match.relative) {
+    const directory = terminal.working_directory;
+    const locate = async (path: string): Promise<{ root: WorkspaceRoot; relative: string } | null> => {
+      const inside = rootFileForLink(roots, directory, path);
+      const outside = inside ? null : splitLocalFile(directory, path);
+      const file = inside ?? (outside && { root: localFileRoot(outside.directory), relative: outside.name });
+      return file?.relative ? fileStat(rootTarget(file.root), file.relative).then(() => file, () => null) : null;
+    };
+    const open = (file: { root: WorkspaceRoot; relative: string }) => {
+      openFileInTab(file.root, file.relative, link.line ? { line: link.line, column: link.column } : undefined);
+      return true;
+    };
+    const direct = await locate(link.value);
+    if (direct) return open(direct);
+    const match = rootFileForLink(roots, directory, link.value);
+    if (match) {
       try {
-        await fileStat(rootTarget(match.root), match.relative);
-        openFileInTab(match.root, match.relative, link.line ? { line: link.line, column: link.column } : undefined);
+        await listFiles(rootTarget(match.root), match.relative, 0, 1);
+        showFiles();
+        setRevealTreeEntry(previous => ({ rootId: match.root.id, path: match.relative, expand: true, token: (previous?.token ?? 0) + 1 }));
         return true;
-      } catch {
-        // Not a regular file (or missing); check if it is a directory below this root.
+      } catch { /* Neither a file nor a folder at that place. */ }
+    }
+    // Replies often name a folder once and then list bare file names: the nearest one that has the file wins.
+    const near = await Promise.all((link.nearby ?? []).map(folder => locate(`${folder.replace(/[\\/]+$/, "")}/${link.value}`)));
+    const nearest = near.find(file => file !== null);
+    if (nearest) return open(nearest);
+    if (!match) return false;
+    if (link.nearby) {
+      try {
+        const listing = await findFiles(rootTarget(match.root));
+        const found = filesEndingWith(listing.files, link.value);
+        if (found.length === 1 && !listing.truncated) return open({ root: match.root, relative: found[0] });
+        // Several files share the name and nothing on screen tells them apart: list them in quick open.
+        if (found.length) { setQuickOpen({ initialQuery: link.value }); return true; }
+      } catch { /* Reported as not found by the caller. */ }
+    }
+    return false;
+  };
+  // ADR0584: a trusted click opens without asking. Web addresses go to the system browser unless the
+  // text shown names another site; anything else outside the workbench is only shown in the file manager.
+  const openTerminalLink: TerminalLinkHandler = async (terminal, link) => {
+    if (!isTauri) return;
+    if (link.kind === "url") {
+      if (link.shown && disguisesUrl(link.shown, link.value, link.shownWraps)) {
+        announce(t("链接文字与实际地址不一致，未打开。实际地址：{url}", { url: link.value }), "warning");
+        return;
       }
+      try { await invoke("workspace_open_url", { url: link.value }); }
+      catch { announce(t("无法打开链接“{url}”，不会自动重试。", { url: link.value }), "warning"); }
+      return;
     }
-    try {
-      await listFiles(rootTarget(match.root), match.relative, 0, 1);
-    } catch {
-      return false;
-    }
-    showFiles();
-    setRevealTreeEntry(previous => ({ rootId: match.root.id, path: match.relative, expand: true, token: (previous?.token ?? 0) + 1 }));
-    return true;
+    if (await openTerminalFile(terminal, link)) return;
+    try { await revealTerminalPath(link.value, terminal.working_directory); }
+    catch { announce(t("没有找到文件“{name}”。", { name: link.value }), "warning"); }
   };
   // ADR0562: Codex underlines Markdown file links without sending their target; the record has it.
   const readTerminalRecord: TerminalRecordReader = terminal => {
@@ -1483,7 +1518,7 @@ export function SessionsPage({ closures, openRequest, miniAction, snapshot, muta
     { label: t("重新打开关闭的标签"), disabled: !groupActions.canReopenTab(), onSelect: groupActions.onReopenTab },
     { label: t("快速打开文件…"), onSelect: groupActions.onQuickOpen },
   ];
-  const terminalPane = workspaceEntry ? <TerminalWorkspace onHidePanel={hidePanel} onFileLink={openTerminalFileLink} onReadRecord={readTerminalRecord} onSendToAi={sendToAi} handoffNotice={handoffNotice} visible={terminalShown} platform={snapshot.platform} entry={workspaceEntry} entries={embedded} suspended={!!configWindow || !!externalSwitch} associationAvailable={!embeddedError} selection={terminalSelection} sessions={workspaceSessions} online={online} onConfigSwitch={trigger => { configTrigger.current = trigger; setConfigWindow(activeTerminal); }} onOpenRecord={openTerminalRecord} onEndRequest={requestEmbeddedEnd} refresh={async () => { await refresh(); await refreshEmbedded(); }} announce={announce} />
+  const terminalPane = workspaceEntry ? <TerminalWorkspace onHidePanel={hidePanel} onLink={openTerminalLink} onReadRecord={readTerminalRecord} onSendToAi={sendToAi} handoffNotice={handoffNotice} visible={terminalShown} platform={snapshot.platform} entry={workspaceEntry} entries={embedded} suspended={!!configWindow || !!externalSwitch} associationAvailable={!embeddedError} selection={terminalSelection} sessions={workspaceSessions} online={online} onConfigSwitch={trigger => { configTrigger.current = trigger; setConfigWindow(activeTerminal); }} onOpenRecord={openTerminalRecord} onEndRequest={requestEmbeddedEnd} refresh={async () => { await refresh(); await refreshEmbedded(); }} announce={announce} />
     : <BlankTerminalPane onHidePanel={hideBlankPanel} hidden={!!listRecord || terminalRecordShown} shortcuts={visibility.top ? undefined : snapshot.platform} disabled={!isTauri || !online} onCreate={() => newSession()} menuItems={blankPaneMenu} />;
   const terminalRecordSession = terminalRecord && terminalRecordShown && recordAvailable(terminalRecord) ? workspaceSessions.find(row => row.id === terminalRecord.sessionId && !row.stale) : undefined;
   const bottomPane = <>{terminalPane}{listRecord ? recordView(workspaceSessions.find(row => row.id === listRecord), `list:${listRecord}`, undefined)

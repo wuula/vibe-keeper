@@ -1489,7 +1489,7 @@ fn desktop_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send 
         workspace::workspace_set_unsaved,
         workspace::workspace_close_discarding,
         workspace::workspace_open_url,
-        workspace::workspace_open_terminal_path,
+        workspace::workspace_reveal_terminal_path,
         workspace::workspace_clipboard_read,
         workspace::workspace_clipboard_write,
         workspace::workspace_input,

@@ -4,6 +4,8 @@ import type { CreatedRemoteLaunch } from "../projects/projects";
 import type { NewSessionRequest } from "../projects/newSessionState";
 import { createPendingRemoteLaunch, LAUNCH_SLOW_THRESHOLD_MS, reconcilePendingLaunches, syntheticSessionForLaunch, type PendingRemoteLaunch } from "./remotePendingLaunch";
 import { RemoteSessionList, remoteSessionTitle } from "./RemoteSessionList";
+import { RemotePastSessions } from "./RemotePastSessions";
+import { branchableReplies, useBranch } from "./RemoteBranch";
 import { RemoteInteractions } from "./RemoteInteractions";
 import { RemoteSwitchToBuiltIn, switchOffered } from "./RemoteSwitchToBuiltIn";
 import { initialSessionFilter, RemoteReadTracker } from "./remoteNavigation";
@@ -13,7 +15,7 @@ import { ReadPoller } from "../../lib/readPoller";
 import { mergeHistory, mergeLatestRead, MAX_LOADED_MESSAGES } from "./remoteHistory";
 import { RemoteImageStore, prepareImage, MAX_TOTAL_IMAGE_BYTES } from "./remoteImages";
 import { RemoteImagePreview } from "./RemoteImagePreview";
-import { appendPrompt, compactResultMessage, RemoteComposerMenu, type RemoteCompactResult } from "./RemoteComposerMenu";
+import { compactResultMessage, RemoteCompactSheet, type RemoteCompactResult } from "./RemoteComposerMenu";
 import { RemoteFileViewer } from "./RemoteFileViewer";
 import { localPathCandidates } from "../../components/localPaths";
 import { RemoteRecoveryStore } from "./remoteRecovery";
@@ -108,6 +110,7 @@ export function RemoteSessions({ sessions, refresh, boostRefresh, onLogout, logo
   const readTracker = useRef(new RemoteReadTracker());
   useEffect(() => { readTracker.current.observe(sessions); render((value) => value + 1); }, [sessions, discoveryFailed]);
   const [active, setActive] = useState<RemoteSession | null>(null);
+  const [past, setPast] = useState<{ directory?: string } | null>(null);
   const [newSessionRequest, setNewSessionRequest] = useState<NewSessionRequest>();
   const [pendingLaunches, setPendingLaunches] = useState<PendingRemoteLaunch[]>([]);
   useEffect(() => {
@@ -278,11 +281,13 @@ export function RemoteSessions({ sessions, refresh, boostRefresh, onLogout, logo
   const imageCapable = record?.image_send === true && !!recoveryScope;
   const compactBusy = !!active && compacting.has(active.session_id);
   const canSend = sendCapable && !compactBusy && !!record?.history && !readError && !sending && !interactionPending && !state.imageBusy && !state.preparingSend && (draft.trim().length > 0 || !!state.images?.length) && (!state.images?.length || imageCapable) && !tooLong;
+  const launching = !!active && pendingLaunches.some((item) => item.sessionId === active.session_id);
   const eventFeedLive = useRef(liveEvents);
   eventFeedLive.current = liveEvents;
   const fastRefresh = useRef(false);
   fastRefresh.current = pending.length > 0 || recentSendAt !== null || conversation?.status === "in_progress"
-    || (active?.tool === "antigravity" && conversation?.not_started === true && !sendCapable);
+    || (active?.tool === "antigravity" && conversation?.not_started === true && !sendCapable)
+    || (launching && !sendCapable);
   const fresh = !!record && !active?.stale && !readError;
   const diagnostics = record?.history?.diagnostics ?? [];
   const terminalErrorCovered = diagnostics.some((diagnostic) =>
@@ -381,6 +386,13 @@ export function RemoteSessions({ sessions, refresh, boostRefresh, onLogout, logo
     } catch (reason) { update(id, old => ({ ...old, historyError:remoteErrorMessage(reason) })); }
     finally { update(id, old => ({ ...old, loadingEarlier:false })); }
   };
+  /** ADR0581: the continued conversation keeps its identity, so its chat opens immediately. */
+  const openResumed = (launch: CreatedRemoteLaunch) => {
+    handleRemoteLaunched(launch);
+    const target = syntheticSessionForLaunch(createPendingRemoteLaunch(launch, []));
+    if (target) open({ ...target, not_started: false });
+  };
+  const branch = useBranch(active ? { session_id: active.session_id, tool: active.tool, working_directory: active.working_directory, title: remoteSessionTitle(active) } : null, openResumed);
   const open = (session: RemoteSession) => {
     try { recovery?.save(session.session_id, memory(session.session_id), true); } catch { storageFailed.current = true; }
     if (pendingBack.current === "home") {
@@ -590,8 +602,10 @@ export function RemoteSessions({ sessions, refresh, boostRefresh, onLogout, logo
     });
   }, [reconnection]);
   const storageWarning = storageFailed.current ? <Notice tone="warning">{t("浏览器无法保存恢复记录，刷新可能丢失草稿和未确认消息。")}</Notice> : null;
-  if (!active) return <>{storageWarning}<RemoteSessionList createAction={<NewSessionButton remote compact openRequest={newSessionRequest} onCreated={refresh} onRemoteLaunched={handleRemoteLaunched} announce={announce} />} sessions={sessions} pendingLaunches={pendingLaunches} onDismissPendingLaunch={(operationId) => setPendingLaunches((previous) => previous.filter((item) => item.operationId !== operationId))} onOpenPendingLaunch={(launch) => { const synthetic = syntheticSessionForLaunch(launch); if (synthetic) open(synthetic); }} filter={filter} onFilter={setFilter} unread={(session) => readTracker.current.unread(session)} open={open} discoveryFailed={discoveryFailed} onRefresh={refresh} onUpdated={refresh} onLogout={onLogout} logoutBusy={logoutBusy} onNewSameDirectory={(target) => setNewSessionRequest((previous) => ({ sequence: (previous?.sequence ?? 0) + 1, preset: { directory: target.working_directory, tool: target.tool } }))} announce={announce} /></>;
+  if (!active && past) return <>{storageWarning}<RemotePastSessions directory={past.directory} sessions={sessions} onClose={() => setPast(null)} onOpenActive={open} onResumed={openResumed} announce={announce} /></>;
+  if (!active) return <>{storageWarning}<RemoteSessionList onOpenPast={(directory) => setPast({ directory })} createAction={<NewSessionButton remote compact openRequest={newSessionRequest} onCreated={refresh} onRemoteLaunched={handleRemoteLaunched} announce={announce} />} sessions={sessions} pendingLaunches={pendingLaunches} onDismissPendingLaunch={(operationId) => setPendingLaunches((previous) => previous.filter((item) => item.operationId !== operationId))} onOpenPendingLaunch={(launch) => { const synthetic = syntheticSessionForLaunch(launch); if (synthetic) open(synthetic); }} filter={filter} onFilter={setFilter} unread={(session) => readTracker.current.unread(session)} open={open} discoveryFailed={discoveryFailed} onRefresh={refresh} onUpdated={refresh} onLogout={onLogout} logoutBusy={logoutBusy} onNewSameDirectory={(target) => setNewSessionRequest((previous) => ({ sequence: (previous?.sequence ?? 0) + 1, preset: { directory: target.working_directory, tool: target.tool } }))} announce={announce} /></>;
 
+  const branchable = conversation?.not_started ? new Set<string>() : branchableReplies(groups, conversation?.status === "in_progress");
   const bubble = (group: (typeof groups)[number]) => <article key={`${active.session_id}:${group.id}`} className={`chat-bubble ${group.role}${group.replying ? " replying" : ""}`} aria-busy={group.replying || undefined}>
     <ReplyBody text={group.text} replying={!!group.replying} announce={announce} onReveal={scrollToLatest} onOpenPath={openPath} />
     <div className="chat-bubble-meta">
@@ -599,6 +613,7 @@ export function RemoteSessions({ sessions, refresh, boostRefresh, onLogout, logo
       <MessageTime recordedAt={group.recordedAt} pending={!group.text}
         ongoing={!pending.length && group.role === "assistant" && group === groups.at(-1) && conversation?.status === "in_progress"} />
       {group.text ? <span className="chat-bubble-actions">
+        {branchable.has(group.id) ? branch.button(group) : null}
         <button type="button" className="icon-button" aria-label={t("复制{what}", { what: group.role === "user" ? t("问题") : t("回答") })} onClick={() => void copyText(group.text, announce)}><Icon name="copy" /></button>
       </span> : null}
     </div>
@@ -619,6 +634,7 @@ export function RemoteSessions({ sessions, refresh, boostRefresh, onLogout, logo
   const showSwitch = !sendCapable && !!conversation && switchOffered({ ...conversation, stale: active.stale });
 
   return <section className="remote-chat" aria-label={t("AI 会话")}>
+    {branch.dialog}
     {viewingPaths ? <RemoteFileViewer candidates={viewingPaths} onClose={closeFileViewer} announce={announce} /> : null}
     {storageWarning}
     <header className="remote-chat-head">
@@ -681,14 +697,13 @@ export function RemoteSessions({ sessions, refresh, boostRefresh, onLogout, logo
     <RemoteImagePreview scope={recoveryScope} session={active.session_id} images={state.images} onRemove={state.imageBusy || state.preparingSend ? undefined : id => update(active.session_id, old => ({ ...old, images: old.images?.filter(image => image.id !== id), draftRevision: (old.draftRevision ?? 0) + 1 }))} />
     <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden aria-label={t("选择图片")} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ""; if (files.length) void selectImages(files); }} />
     <form className={`chat-composer${!sendCapable ? " is-disabled" : ""}`} aria-disabled={!sendCapable || undefined} onSubmit={(event) => { event.preventDefault(); void send(); }}>
-      <button type="button" className="icon-button" aria-label={t("更多功能")} title={t("更多功能")} aria-haspopup="dialog" disabled={!sendCapable || compactBusy || state.preparingSend} onClick={() => setMenuOpen(true)}><span aria-hidden="true">＋</span></button>
-      <textarea ref={composer} aria-label={t("消息内容")} value={draft} maxLength={MAX_MESSAGE_BYTES} rows={1} placeholder={sendCapable ? t("输入消息…") : disabledComposerPlaceholder(active, conversation)} disabled={!sendCapable || state.preparingSend} onChange={(event) => { const value = event.target.value; update(active.session_id, (old) => ({ ...old, draft: value, draftRevision: (old.draftRevision ?? 0) + 1 })); }} />
+      <button type="button" className="icon-button" aria-label={t("添加图片")} title={t("添加图片")} disabled={!imageCapable || !sendCapable || !!state.imageBusy || state.preparingSend || (state.images?.length ?? 0) >= 4} onClick={() => fileInput.current?.click()}><Icon name="image" /></button>
+      {active.tool === "antigravity" ? null : <button type="button" className="icon-button chat-command" aria-label="Compact" title="Compact" aria-haspopup="dialog" disabled={!sendCapable || compactBusy || state.preparingSend} onClick={() => setMenuOpen(true)}><span aria-hidden="true">/</span></button>}
+      <textarea ref={composer} aria-label={t("消息内容")} value={draft} maxLength={MAX_MESSAGE_BYTES} rows={1} placeholder={sendCapable ? t("输入消息…") : launching ? t("正在启动，稍候可输入") : disabledComposerPlaceholder(active, conversation)} disabled={!sendCapable || state.preparingSend} onChange={(event) => { const value = event.target.value; update(active.session_id, (old) => ({ ...old, draft: value, draftRevision: (old.draftRevision ?? 0) + 1 })); }} />
       {running ? <button type="button" className="chat-send chat-stop" aria-label={t("停止回复并关闭守护")} title={conversation?.actions.stop ? t("停止回复并关闭守护") : t("当前工具暂不支持远程停止，请在电脑端中断")} aria-busy={stop?.phase === "stopping"} disabled={!canStop} onClick={() => void stopReply()}><span aria-hidden="true" className="stop-square" /></button> : null}
       <button type="submit" className="chat-send" aria-label={t("发送")} aria-busy={sending} disabled={!canSend}><Icon name="send" /></button>
     </form>
-    {menuOpen ? <RemoteComposerMenu session={{ ...active, ...conversation, embedded_terminal: active.embedded_terminal, stale: active.stale }} hasMessages={!!record?.history?.messages.length}
-      imageDisabled={!imageCapable || !sendCapable || !!state.imageBusy || (state.images?.length ?? 0) >= 4} onClose={closeMenu} onImage={() => fileInput.current?.click()}
-      onPrompt={text => { update(active.session_id, old => ({ ...old, draft: appendPrompt(old.draft, text), draftRevision: (old.draftRevision ?? 0) + 1 })); composer.current?.focus(); }}
-      onCompact={() => void compactContext()} /> : null}
+    {menuOpen ? <RemoteCompactSheet session={{ ...active, ...conversation, embedded_terminal: active.embedded_terminal, stale: active.stale }} hasMessages={!!record?.history?.messages.length}
+      onClose={closeMenu} onCompact={() => void compactContext()} /> : null}
   </section>;
 }

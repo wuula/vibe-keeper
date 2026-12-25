@@ -570,12 +570,11 @@ impl CodexAdapter {
     ) -> Result<vibe_protocol::ConversationHistoryPage, crate::HistoryPageError> {
         self.history_page_limit(id, None, crate::continuation::HANDOFF_MAX_MESSAGES)
     }
-    fn history_page_limit(
+    /// Every validated segment of one conversation, oldest first.
+    fn history_files(
         &self,
         id: &ToolSessionId,
-        before: Option<&str>,
-        limit: usize,
-    ) -> Result<vibe_protocol::ConversationHistoryPage, crate::HistoryPageError> {
+    ) -> Result<(Uuid, Vec<crate::history_page::HistoryFile>), crate::HistoryPageError> {
         use crate::history_page::{HistoryFile, HistoryPageError as E};
         let session = self
             .read_session(id)
@@ -621,13 +620,38 @@ impl CodexAdapter {
                 .then(a.1.is_some().cmp(&b.1.is_some()))
                 .then(a.1.cmp(&b.1))
         });
-        crate::history_page::page_limit(
-            files.into_iter().map(|(_, _, f)| f).collect(),
-            vibe_protocol::ToolKind::Codex,
+        Ok((
             session.native_id,
+            files.into_iter().map(|(_, _, file)| file).collect(),
+        ))
+    }
+
+    fn history_page_limit(
+        &self,
+        id: &ToolSessionId,
+        before: Option<&str>,
+        limit: usize,
+    ) -> Result<vibe_protocol::ConversationHistoryPage, crate::HistoryPageError> {
+        let (native, files) = self.history_files(id)?;
+        crate::history_page::page_limit(
+            files,
+            vibe_protocol::ToolKind::Codex,
+            native,
             before,
             limit,
         )
+    }
+
+    /// ADR0582: the finished native turn that contains the reply `message`.
+    /// # Errors
+    /// Rejects unknown replies, replies without a proven turn and unfinished turns.
+    pub fn branch_point(
+        &self,
+        id: &ToolSessionId,
+        message: &str,
+    ) -> Result<crate::BranchPoint, crate::BranchError> {
+        let (_, files) = self.history_files(id)?;
+        crate::history_page::codex_turn(files, message)
     }
 
     fn discover_matching(
@@ -1280,6 +1304,11 @@ fn rollout_file_identity(path: &Path) -> Option<RolloutFileIdentity> {
 /// Parses the native session ID from a base or continuation Codex rollout filename.
 fn native_id_from_file(path: &Path) -> Option<Uuid> {
     rollout_file_identity(path).map(|identity| identity.native_id)
+}
+
+/// The conversation and, for a continuation record, segment IDs in a rollout file name.
+pub(crate) fn rollout_ids(path: &Path) -> Option<(Uuid, Option<Uuid>)> {
+    rollout_file_identity(path).map(|identity| (identity.native_id, identity.segment_id))
 }
 
 pub(super) fn empty_rollout_id(path: &Path) -> Option<Uuid> {

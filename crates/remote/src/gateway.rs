@@ -326,6 +326,46 @@ pub trait RemoteConversationSource: Send + Sync {
         Err(RemoteConversationError::Unsupported)
     }
 
+    // ADR0579: model configurations live on the computer; a paired phone edits them like the
+    // computer does, including native content and saved keys.
+    async fn preview_model_config(
+        &self,
+        _request: vibe_protocol::ModelConfigPreviewRequest,
+    ) -> Result<vibe_protocol::ModelConfigContent, RemoteConversationError> {
+        Err(RemoteConversationError::Unsupported)
+    }
+    async fn model_configs(
+        &self,
+    ) -> Result<vibe_protocol::ModelConfigList, RemoteConversationError> {
+        Err(RemoteConversationError::Unsupported)
+    }
+    async fn read_model_config(
+        &self,
+        _config_id: Uuid,
+    ) -> Result<vibe_protocol::ModelConfigDetail, RemoteConversationError> {
+        Err(RemoteConversationError::Unsupported)
+    }
+    async fn save_model_config(
+        &self,
+        _request: vibe_protocol::ModelConfigSaveRequest,
+    ) -> Result<vibe_protocol::ModelConfigDetail, RemoteConversationError> {
+        Err(RemoteConversationError::Unsupported)
+    }
+    async fn remove_model_config(
+        &self,
+        _config_id: Uuid,
+        _request: crate::RemoteModelConfigTarget,
+    ) -> Result<vibe_protocol::ModelConfigList, RemoteConversationError> {
+        Err(RemoteConversationError::Unsupported)
+    }
+    async fn diagnose_model_config(
+        &self,
+        _config_id: Uuid,
+        _request: crate::RemoteModelConfigTarget,
+    ) -> Result<vibe_protocol::ModelConfigDiagnosticResult, RemoteConversationError> {
+        Err(RemoteConversationError::Unsupported)
+    }
+
     async fn stop(
         &self,
         _device_id: Uuid,
@@ -369,6 +409,44 @@ pub trait RemoteConversationSource: Send + Sync {
         _device_id: Uuid,
         _session_id: ToolSessionId,
         _request: crate::RemoteSessionSwitchRequest,
+    ) -> Result<vibe_protocol::ConversationLaunchStatus, RemoteConversationError> {
+        Err(RemoteConversationError::Unsupported)
+    }
+
+    /// ADR0581: finished conversations of all four tools, newest first.
+    async fn past_sessions(
+        &self,
+        _query: crate::RemotePastSessionQuery,
+    ) -> Result<crate::RemotePastSessionList, RemoteConversationError> {
+        Err(RemoteConversationError::Unsupported)
+    }
+
+    /// ADR0581: reads one past conversation and whether it can be continued; changes nothing.
+    async fn read_past_session(
+        &self,
+        _session_id: ToolSessionId,
+    ) -> Result<crate::RemotePastSessionRead, RemoteConversationError> {
+        Err(RemoteConversationError::Unsupported)
+    }
+
+    /// ADR0581: reopens a past conversation in a built-in terminal. The result is queried
+    /// through `launch_status`.
+    async fn resume_past_session(
+        &self,
+        _device_id: Uuid,
+        _session_id: ToolSessionId,
+        _request: crate::RemotePastSessionResumeRequest,
+    ) -> Result<vibe_protocol::ConversationLaunchStatus, RemoteConversationError> {
+        Err(RemoteConversationError::Unsupported)
+    }
+
+    /// ADR0582: opens a new conversation that ends with the chosen reply. The result is queried
+    /// through `launch_status`.
+    async fn branch_session(
+        &self,
+        _device_id: Uuid,
+        _session_id: ToolSessionId,
+        _request: crate::RemoteSessionBranchRequest,
     ) -> Result<vibe_protocol::ConversationLaunchStatus, RemoteConversationError> {
         Err(RemoteConversationError::Unsupported)
     }
@@ -614,6 +692,27 @@ impl RemoteGateway {
             .route("/v1/sessions", get(sessions).post(session_launch))
             .route("/v1/events", get(events))
             .route("/v1/projects", get(projects))
+            .route(
+                "/v1/model-configs",
+                get(model_configs).post(model_config_save),
+            )
+            .route("/v1/model-configs/preview", post(model_config_preview))
+            .route("/v1/model-configs/{config_id}", get(model_config_read))
+            .route(
+                "/v1/model-configs/{config_id}/remove",
+                post(model_config_remove),
+            )
+            .route(
+                "/v1/model-configs/{config_id}/diagnose",
+                post(model_config_diagnose),
+            )
+            .route("/v1/past-sessions", get(past_sessions))
+            .route("/v1/sessions/{session_id}/branch", post(session_branch))
+            .route("/v1/past-sessions/{session_id}", get(past_session_read))
+            .route(
+                "/v1/past-sessions/{session_id}/resume",
+                post(past_session_resume),
+            )
             .route("/v1/files", get(file_read))
             .route("/v1/files/locate", post(files::locate))
             .route("/v1/files/stream", get(files::stream))
@@ -1026,6 +1125,124 @@ async fn projects(
         .map_err(map_remote_conversation_error)
 }
 
+/// ADR0579: every model configuration route needs a live paired device, like session actions.
+async fn model_configs(
+    State(state): State<Arc<GatewayState>>,
+    headers: HeaderMap,
+) -> Result<Json<vibe_protocol::ModelConfigList>, ApiError> {
+    validate_request(&state, &headers, false, false)?;
+    authenticate_digest(&state, authenticate(&state, &headers)?)?;
+    conversation_source(&state)?
+        .model_configs()
+        .await
+        .map(Json)
+        .map_err(map_model_config_error)
+}
+
+async fn model_config_read(
+    State(state): State<Arc<GatewayState>>,
+    Path(config_id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<vibe_protocol::ModelConfigDetail>, ApiError> {
+    validate_request(&state, &headers, false, false)?;
+    authenticate_digest(&state, authenticate(&state, &headers)?)?;
+    conversation_source(&state)?
+        .read_model_config(parse_config_id(&config_id)?)
+        .await
+        .map(Json)
+        .map_err(map_model_config_error)
+}
+
+/// Authenticates before buffering: a configuration may exceed the ordinary request limit.
+async fn model_config_body<T: serde::de::DeserializeOwned>(
+    state: &GatewayState,
+    request: axum::extract::Request,
+) -> Result<T, ApiError> {
+    validate_request(state, request.headers(), true, true)?;
+    authenticate_digest(state, authenticate(state, request.headers())?)?;
+    // JSON escaping can roughly double the 256 KiB a configuration may hold.
+    let body = axum::body::to_bytes(
+        request.into_body(),
+        4 * vibe_protocol::MAX_MODEL_CONFIG_BYTES,
+    )
+    .await
+    .map_err(|_| ApiError::bad_request("invalid_model_config"))?;
+    serde_json::from_slice(&body).map_err(|_| ApiError::bad_request("invalid_model_config"))
+}
+
+async fn model_config_preview(
+    State(state): State<Arc<GatewayState>>,
+    request: axum::extract::Request,
+) -> Result<Json<vibe_protocol::ModelConfigContent>, ApiError> {
+    let request = model_config_body(&state, request).await?;
+    conversation_source(&state)?
+        .preview_model_config(request)
+        .await
+        .map(Json)
+        .map_err(map_model_config_error)
+}
+
+async fn model_config_save(
+    State(state): State<Arc<GatewayState>>,
+    request: axum::extract::Request,
+) -> Result<Json<vibe_protocol::ModelConfigDetail>, ApiError> {
+    let request = model_config_body(&state, request).await?;
+    conversation_source(&state)?
+        .save_model_config(request)
+        .await
+        .map(Json)
+        .map_err(map_model_config_error)
+}
+
+async fn model_config_remove(
+    State(state): State<Arc<GatewayState>>,
+    Path(config_id): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<crate::RemoteModelConfigTarget>,
+) -> Result<Json<vibe_protocol::ModelConfigList>, ApiError> {
+    validate_request(&state, &headers, true, true)?;
+    authenticate_digest(&state, authenticate(&state, &headers)?)?;
+    conversation_source(&state)?
+        .remove_model_config(parse_config_id(&config_id)?, request)
+        .await
+        .map(Json)
+        .map_err(map_model_config_error)
+}
+
+async fn model_config_diagnose(
+    State(state): State<Arc<GatewayState>>,
+    Path(config_id): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<crate::RemoteModelConfigTarget>,
+) -> Result<Json<vibe_protocol::ModelConfigDiagnosticResult>, ApiError> {
+    validate_request(&state, &headers, true, true)?;
+    authenticate_digest(&state, authenticate(&state, &headers)?)?;
+    conversation_source(&state)?
+        .diagnose_model_config(parse_config_id(&config_id)?, request)
+        .await
+        .map(Json)
+        .map_err(map_model_config_error)
+}
+
+fn parse_config_id(value: &str) -> Result<Uuid, ApiError> {
+    value
+        .parse()
+        .map_err(|_| ApiError::bad_request("invalid_model_config"))
+}
+
+const fn map_model_config_error(error: RemoteConversationError) -> ApiError {
+    match error {
+        RemoteConversationError::NotFound => ApiError::not_found("model_config_not_found"),
+        RemoteConversationError::StaleRequest => ApiError::conflict("model_config_stale"),
+        RemoteConversationError::InvalidRequest => ApiError::bad_request("invalid_model_config"),
+        RemoteConversationError::Unsupported => ApiError {
+            status: StatusCode::NOT_IMPLEMENTED,
+            code: "model_config_unsupported",
+        },
+        other => map_remote_conversation_error(other),
+    }
+}
+
 async fn directory_terminal(
     State(state): State<Arc<GatewayState>>,
     headers: HeaderMap,
@@ -1282,6 +1499,99 @@ async fn session_switch(
     }
     conversation_source(&state)?
         .switch_to_built_in(device.device_id, session_id, request)
+        .await
+        .map(Json)
+        .map_err(map_remote_conversation_error)
+}
+
+/// ADR0581: bounded search text, one absolute directory and an opaque `<ms>.<id>` cursor.
+fn valid_past_session_query(query: &crate::RemotePastSessionQuery) -> bool {
+    let printable = |text: &str| !text.chars().any(char::is_control);
+    query
+        .q
+        .as_deref()
+        .is_none_or(|text| text.chars().count() <= 200 && printable(text))
+        && query.directory.as_deref().is_none_or(|path| {
+            path.len() <= MAX_FILE_PATH_BYTES
+                && printable(path)
+                && std::path::Path::new(path).is_absolute()
+        })
+        && query.before.as_deref().is_none_or(|cursor| {
+            cursor.len() <= 64
+                && cursor.split_once('.').is_some_and(|(at, id)| {
+                    at.bytes().all(|byte| byte.is_ascii_digit())
+                        && at.parse::<u64>().is_ok()
+                        && Uuid::parse_str(id).is_ok()
+                })
+        })
+}
+
+async fn past_sessions(
+    State(state): State<Arc<GatewayState>>,
+    headers: HeaderMap,
+    Query(query): Query<crate::RemotePastSessionQuery>,
+) -> Result<Json<crate::RemotePastSessionList>, ApiError> {
+    validate_request(&state, &headers, false, false)?;
+    authenticate(&state, &headers)?;
+    if !valid_past_session_query(&query) {
+        return Err(ApiError::bad_request("invalid_query"));
+    }
+    conversation_source(&state)?
+        .past_sessions(query)
+        .await
+        .map(Json)
+        .map_err(map_remote_conversation_error)
+}
+
+async fn past_session_read(
+    State(state): State<Arc<GatewayState>>,
+    Path(session_id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<crate::RemotePastSessionRead>, ApiError> {
+    validate_request(&state, &headers, false, false)?;
+    authenticate(&state, &headers)?;
+    let session_id = parse_session_id(&session_id)?;
+    conversation_source(&state)?
+        .read_past_session(session_id)
+        .await
+        .map(Json)
+        .map_err(map_remote_conversation_error)
+}
+
+async fn past_session_resume(
+    State(state): State<Arc<GatewayState>>,
+    Path(session_id): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<crate::RemotePastSessionResumeRequest>,
+) -> Result<Json<vibe_protocol::ConversationLaunchStatus>, ApiError> {
+    validate_request(&state, &headers, true, true)?;
+    let device = authenticate_digest(&state, authenticate(&state, &headers)?)?;
+    let session_id = parse_session_id(&session_id)?;
+    conversation_source(&state)?
+        .resume_past_session(device.device_id, session_id, request)
+        .await
+        .map(Json)
+        .map_err(map_remote_conversation_error)
+}
+
+async fn session_branch(
+    State(state): State<Arc<GatewayState>>,
+    Path(session_id): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<crate::RemoteSessionBranchRequest>,
+) -> Result<Json<vibe_protocol::ConversationLaunchStatus>, ApiError> {
+    validate_request(&state, &headers, true, true)?;
+    let device = authenticate_digest(&state, authenticate(&state, &headers)?)?;
+    let session_id = parse_session_id(&session_id)?;
+    // Message identities of all four tools are short printable words.
+    if request.message_id.is_empty()
+        || request.message_id.len() > 128
+        || !request.message_id.bytes().all(|b| b.is_ascii_graphic())
+    {
+        return Err(ApiError::bad_request("invalid_message"));
+    }
+    conversation_source(&state)?
+        .branch_session(device.device_id, session_id, request)
         .await
         .map(Json)
         .map_err(map_remote_conversation_error)
@@ -2097,6 +2407,9 @@ mod tests {
 
     #[derive(Debug, Default)]
     struct FakeConversationCalls {
+        past_queries: Vec<crate::RemotePastSessionQuery>,
+        resumes: Vec<(Uuid, String)>,
+        branches: Vec<(String, String)>,
         events: Arc<crate::RemoteEventJournal>,
         launches: Vec<(Uuid, vibe_protocol::ConversationLaunchRequest)>,
         terminal_launches: Vec<(Uuid, vibe_protocol::ConversationOpenTerminalRequest)>,
@@ -2104,6 +2417,8 @@ mod tests {
         switches: Vec<(Uuid, String, Option<String>)>,
         guards: Vec<(Uuid, String, bool)>,
         compacts: Vec<(Uuid, String)>,
+        config_saves: Vec<vibe_protocol::ModelConfigSaveRequest>,
+        config_actions: Vec<Uuid>,
         closes: Vec<(Uuid, String)>,
         reads: Vec<String>,
         sends: Vec<(String, String)>,
@@ -2320,6 +2635,57 @@ mod tests {
             })
         }
 
+        async fn past_sessions(
+            &self,
+            query: crate::RemotePastSessionQuery,
+        ) -> Result<crate::RemotePastSessionList, RemoteConversationError> {
+            self.calls.lock().unwrap().past_queries.push(query);
+            Ok(crate::RemotePastSessionList {
+                sessions: Vec::new(),
+                next_cursor: None,
+            })
+        }
+
+        async fn resume_past_session(
+            &self,
+            device: Uuid,
+            session: ToolSessionId,
+            request: crate::RemotePastSessionResumeRequest,
+        ) -> Result<vibe_protocol::ConversationLaunchStatus, RemoteConversationError> {
+            self.calls
+                .lock()
+                .unwrap()
+                .resumes
+                .push((device, session.to_string()));
+            Ok(vibe_protocol::ConversationLaunchStatus {
+                operation_id: request.operation_id,
+                state: vibe_protocol::ConversationLaunchState::Opened,
+                error: None,
+                terminal_id: None,
+                session_id: Some(session),
+            })
+        }
+
+        async fn branch_session(
+            &self,
+            _device: Uuid,
+            session: ToolSessionId,
+            request: crate::RemoteSessionBranchRequest,
+        ) -> Result<vibe_protocol::ConversationLaunchStatus, RemoteConversationError> {
+            self.calls
+                .lock()
+                .unwrap()
+                .branches
+                .push((session.to_string(), request.message_id));
+            Ok(vibe_protocol::ConversationLaunchStatus {
+                operation_id: request.operation_id,
+                state: vibe_protocol::ConversationLaunchState::Opened,
+                error: None,
+                terminal_id: None,
+                session_id: None,
+            })
+        }
+
         async fn configure_guard(
             &self,
             device: Uuid,
@@ -2361,6 +2727,29 @@ mod tests {
             Ok(crate::RemoteSessionCompactResult {
                 state: crate::RemoteCompactState::Completed,
             })
+        }
+
+        async fn model_configs(
+            &self,
+        ) -> Result<vibe_protocol::ModelConfigList, RemoteConversationError> {
+            Ok(vibe_protocol::ModelConfigList::default())
+        }
+
+        async fn save_model_config(
+            &self,
+            request: vibe_protocol::ModelConfigSaveRequest,
+        ) -> Result<vibe_protocol::ModelConfigDetail, RemoteConversationError> {
+            self.calls.lock().unwrap().config_saves.push(request);
+            Err(RemoteConversationError::StaleRequest)
+        }
+
+        async fn remove_model_config(
+            &self,
+            config_id: Uuid,
+            _request: crate::RemoteModelConfigTarget,
+        ) -> Result<vibe_protocol::ModelConfigList, RemoteConversationError> {
+            self.calls.lock().unwrap().config_actions.push(config_id);
+            Ok(vibe_protocol::ModelConfigList::default())
         }
 
         async fn close_session(
@@ -3811,6 +4200,205 @@ mod tests {
         assert_eq!(switches[0].1, SESSION_ID);
         assert_eq!(switches[0].2.as_deref(), Some("m-1"));
         assert_eq!(switches[1].2, None);
+    }
+
+    #[tokio::test]
+    async fn model_config_routes_authenticate_first_and_accept_bounded_native_content() {
+        let calls = Arc::new(Mutex::new(FakeConversationCalls::default()));
+        let gateway = gateway_with_conversations(
+            ManualClock::new(1000),
+            Arc::new(FakeConversationSource {
+                calls: Arc::clone(&calls),
+            }),
+        );
+        let status = |request: Request<Body>| async {
+            gateway.router().oneshot(request).await.unwrap().status()
+        };
+        let list = "/v1/model-configs";
+        let id = Uuid::new_v4();
+        let remove = format!("{list}/{id}/remove");
+        let diagnose = format!("{list}/{id}/diagnose");
+        let target = json!({"expected_revision": 0}).to_string();
+        let preview = format!("{list}/preview");
+        // Larger than the ordinary 16 KiB request limit.
+        let config = format!("# {}\nmodel = \"private-key\"", "x".repeat(40 * 1024));
+        let content = json!({"tool": "codex", "config": config, "simple": null});
+        let save = json!({"config_id": id, "expected_revision": null, "name": "phone",
+            "mode": "advanced", "content": content});
+        for (method, uri, body) in [
+            (Method::GET, list, String::new()),
+            (Method::GET, &format!("{list}/{id}"), String::new()),
+            (Method::POST, list, save.to_string()),
+            (Method::POST, &preview, content.to_string()),
+            (Method::POST, &remove, target.clone()),
+            (Method::POST, &diagnose, target.clone()),
+        ] {
+            assert_eq!(
+                status(request(method, uri, &body)).await,
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        let cookie = pair_device(&gateway, HOST, ORIGIN, "config phone").await;
+        let send =
+            |method, uri: &str, body: &str| authenticated_request(method, uri, body, &cookie);
+        assert_eq!(status(send(Method::GET, list, "")).await, StatusCode::OK);
+        assert_eq!(
+            status(send(Method::GET, &format!("{list}/not-an-id"), "")).await,
+            StatusCode::BAD_REQUEST
+        );
+        let mut extra = save.clone();
+        extra["command"] = json!("sh");
+        let mut huge = save.clone();
+        huge["content"]["config"] = json!("x".repeat(2 * 1024 * 1024));
+        for body in [extra, huge] {
+            assert_eq!(
+                status(send(Method::POST, list, &body.to_string())).await,
+                StatusCode::BAD_REQUEST
+            );
+        }
+        assert_eq!(
+            status(send(Method::POST, &preview, &content.to_string())).await,
+            StatusCode::NOT_IMPLEMENTED
+        );
+        let mut foreign = send(Method::POST, list, &save.to_string());
+        foreign.headers_mut().insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://evil.example"),
+        );
+        assert_eq!(status(foreign).await, StatusCode::FORBIDDEN);
+        assert!(calls.lock().unwrap().config_saves.is_empty());
+        assert!(calls.lock().unwrap().config_actions.is_empty());
+
+        assert_eq!(
+            status(send(Method::POST, list, &save.to_string())).await,
+            StatusCode::CONFLICT
+        );
+        let saved = calls.lock().unwrap().config_saves.remove(0);
+        assert!(saved.content.config.contains("private-key"));
+        assert!(!format!("{saved:?}").contains("private-key"));
+        assert_eq!(
+            status(send(Method::POST, &remove, &target)).await,
+            StatusCode::OK
+        );
+        assert_eq!(calls.lock().unwrap().config_actions, vec![id]);
+    }
+
+    #[tokio::test]
+    async fn past_session_routes_authenticate_first_and_bound_their_input() {
+        let calls = Arc::new(Mutex::new(FakeConversationCalls::default()));
+        let gateway = gateway_with_conversations(
+            ManualClock::new(1000),
+            Arc::new(FakeConversationSource {
+                calls: Arc::clone(&calls),
+            }),
+        );
+        let status = |request: Request<Body>| async {
+            gateway.router().oneshot(request).await.unwrap().status()
+        };
+        let list = "/v1/past-sessions";
+        let read = format!("{list}/{SESSION_ID}");
+        let resume = format!("{read}/resume");
+        let body = json!({"operation_id": OperationId::new()}).to_string();
+        for (method, uri, body) in [
+            (Method::GET, list, ""),
+            (Method::GET, &read, ""),
+            (Method::POST, &resume, body.as_str()),
+        ] {
+            assert_eq!(
+                status(request(method, uri, body)).await,
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        let cookie = pair_device(&gateway, HOST, ORIGIN, "history phone").await;
+        let send =
+            |method, uri: &str, body: &str| authenticated_request(method, uri, body, &cookie);
+        for query in [
+            format!("q={}", "x".repeat(201)),
+            "directory=relative".into(),
+            "before=1.not-an-id".into(),
+            format!("before=-1.{}", Uuid::nil()),
+            "limit=9".into(),
+        ] {
+            assert_eq!(
+                status(send(Method::GET, &format!("{list}?{query}"), "")).await,
+                StatusCode::BAD_REQUEST,
+                "{query}"
+            );
+        }
+        assert!(calls.lock().unwrap().past_queries.is_empty());
+        let before = format!("17.{}", Uuid::nil());
+        assert_eq!(
+            status(send(
+                Method::GET,
+                &format!("{list}?q=%E7%99%BB%E5%BD%95&before={before}"),
+                ""
+            ))
+            .await,
+            StatusCode::OK
+        );
+        assert_eq!(
+            calls.lock().unwrap().past_queries,
+            vec![crate::RemotePastSessionQuery {
+                q: Some("登录".into()),
+                directory: None,
+                before: Some(before),
+            }]
+        );
+        assert_eq!(
+            status(send(Method::GET, &read, "")).await,
+            StatusCode::NOT_IMPLEMENTED
+        );
+        let mut foreign = send(Method::POST, &resume, &body);
+        foreign.headers_mut().insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://evil.example"),
+        );
+        assert_eq!(status(foreign).await, StatusCode::FORBIDDEN);
+        assert!(calls.lock().unwrap().resumes.is_empty());
+        assert_eq!(
+            status(send(Method::POST, &resume, &body)).await,
+            StatusCode::OK
+        );
+        assert_eq!(calls.lock().unwrap().resumes.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn branching_requires_a_paired_same_origin_phone_and_one_message() {
+        let calls = Arc::new(Mutex::new(FakeConversationCalls::default()));
+        let gateway = gateway_with_conversations(
+            ManualClock::new(1000),
+            Arc::new(FakeConversationSource {
+                calls: Arc::clone(&calls),
+            }),
+        );
+        let status = |request: Request<Body>| async {
+            gateway.router().oneshot(request).await.unwrap().status()
+        };
+        let uri = format!("/v1/sessions/{SESSION_ID}/branch");
+        let body = |message: &str| {
+            json!({"operation_id": OperationId::new(), "message_id": message}).to_string()
+        };
+        assert_eq!(
+            status(request(Method::POST, &uri, &body("agy-3"))).await,
+            StatusCode::UNAUTHORIZED
+        );
+        let cookie = pair_device(&gateway, HOST, ORIGIN, "branch phone").await;
+        let send = |body: &str| authenticated_request(Method::POST, &uri, body, &cookie);
+        for message in ["", "two words", "行", &"x".repeat(129)] {
+            assert_eq!(status(send(&body(message))).await, StatusCode::BAD_REQUEST);
+        }
+        let mut foreign = send(&body("agy-3"));
+        foreign.headers_mut().insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://evil.example"),
+        );
+        assert_eq!(status(foreign).await, StatusCode::FORBIDDEN);
+        assert!(calls.lock().unwrap().branches.is_empty());
+        assert_eq!(status(send(&body("agy-3"))).await, StatusCode::OK);
+        assert_eq!(
+            calls.lock().unwrap().branches,
+            vec![(SESSION_ID.to_owned(), "agy-3".to_owned())]
+        );
     }
 
     #[tokio::test]

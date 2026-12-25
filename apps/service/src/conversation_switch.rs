@@ -292,7 +292,7 @@ impl ServiceState {
             Err(_) => return Outcome::Failed(LaunchError::LaunchFailed),
         };
         if tool == ToolKind::Antigravity {
-            self.register_reopened_agy(native_id, &terminal, working_directory)
+            self.register_reopened_agy(native_id, terminal.terminal_id, working_directory)
                 .await;
         }
         // Links the new terminal to the session and refreshes the phone list.
@@ -347,10 +347,10 @@ impl ServiceState {
 
     /// ADR0488 rule 5: agy fires no `SessionStart` when reopened, so the conversation is
     /// registered once the new presence-lock holder is proven to descend from the new Host.
-    async fn register_reopened_agy(
+    pub(super) async fn register_reopened_agy(
         &self,
         id: uuid::Uuid,
-        terminal: &vibe_protocol::TerminalSummary,
+        terminal: vibe_protocol::TerminalId,
         working_directory: std::path::PathBuf,
     ) {
         let host = {
@@ -358,7 +358,7 @@ impl ServiceState {
                 return;
             };
             vibe_storage::TerminalRepository::new(&database)
-                .get(terminal.terminal_id)
+                .get(terminal)
                 .ok()
                 .and_then(|record| {
                     Some(ProcessIdentity {

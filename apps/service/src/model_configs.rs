@@ -1,4 +1,4 @@
-//! Local configuration authority; remote clients only receive selection summaries.
+//! Local configuration authority; the computer and paired phones edit the same records.
 use super::{
     ApiError, ErrorCode, Hello, Request, Response, ServiceState, Value, decode_params,
     internal_error, invalid_request, require_business_client, require_empty_params,
@@ -6,9 +6,9 @@ use super::{
 };
 use vibe_integrations::{model_config_model, preview_model_config};
 use vibe_protocol::{
-    ModelConfigDetail, ModelConfigList, ModelConfigMode, ModelConfigPreviewRequest,
-    ModelConfigReadRequest, ModelConfigRemoveRequest, ModelConfigSaveRequest, ModelConfigSummary,
-    Revision,
+    ModelConfigContent, ModelConfigDetail, ModelConfigList, ModelConfigMode,
+    ModelConfigPreviewRequest, ModelConfigReadRequest, ModelConfigRemoveRequest,
+    ModelConfigSaveRequest, ModelConfigSummary, Revision,
 };
 use vibe_storage::{
     ModelConfigCatalog, ModelConfigRepository, SavedModelConfig, SavedModelConfigLaunch,
@@ -53,9 +53,7 @@ pub(super) async fn dispatch(
             Err(error) => Err(error),
         },
         "model_config.preview" => match decode_params::<ModelConfigPreviewRequest>(request) {
-            Ok(params) => preview_model_config(&params)
-                .map_err(config_error)
-                .and_then(serialize_result),
+            Ok(params) => preview(&params).and_then(serialize_result),
             Err(error) => Err(error),
         },
         "model_config.save" => match decode_params::<ModelConfigSaveRequest>(request) {
@@ -78,6 +76,11 @@ pub(super) async fn dispatch(
         Ok(value) => success(request, value),
         Err(error) => Response::failure(request.request_id, error),
     }
+}
+
+/// Validates a draft and converts between the simple form and the native file; saves nothing.
+pub(super) fn preview(request: &ModelConfigPreviewRequest) -> Result<ModelConfigContent, ApiError> {
+    preview_model_config(request).map_err(config_error)
 }
 
 fn unavailable() -> ApiError {
@@ -174,7 +177,10 @@ impl ServiceState {
         Ok(ModelConfigList { configs })
     }
 
-    async fn read_model_config(&self, id: uuid::Uuid) -> Result<ModelConfigDetail, ApiError> {
+    pub(super) async fn read_model_config(
+        &self,
+        id: uuid::Uuid,
+    ) -> Result<ModelConfigDetail, ApiError> {
         let _gate = self.project_operations.lock().await;
         let record = self.model_config_record(id)?;
         let config = self
@@ -265,7 +271,7 @@ impl ServiceState {
         Ok(ModelConfigDetail { summary, content })
     }
 
-    async fn remove_model_config(
+    pub(super) async fn remove_model_config(
         &self,
         request: ModelConfigRemoveRequest,
     ) -> Result<ModelConfigList, ApiError> {

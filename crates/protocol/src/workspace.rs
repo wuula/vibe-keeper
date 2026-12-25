@@ -94,6 +94,9 @@ pub enum WorkspaceTarget {
     },
     /// ADR0428: a user-added workspace root, re-resolved and re-checked on every request.
     Root { root_id: WorkspaceRootId },
+    /// ADR0583: a folder named by a terminal link outside every root. Only one regular file directly
+    /// inside it can be viewed or handed to the system; it can never be listed, searched or written.
+    LocalFile { directory: PathBuf },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

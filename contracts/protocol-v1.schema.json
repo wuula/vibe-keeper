@@ -11354,6 +11354,24 @@
             "kind",
             "root_id"
           ]
+        },
+        {
+          "description": "ADR0583: a folder named by a terminal link outside every root. Only one regular file directly\ninside it can be viewed or handed to the system; it can never be listed, searched or written.",
+          "type": "object",
+          "properties": {
+            "directory": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "local_file"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "directory"
+          ]
         }
       ]
     },

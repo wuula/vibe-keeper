@@ -8,12 +8,12 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { SearchAddon } from "@xterm/addon-search";
 import "@xterm/xterm/css/xterm.css";
 import { TerminalNotices } from "./TerminalNotices";
-import { copyText, Icon, Modal, Notice } from "../../components/ui";
+import { copyText, Icon, Modal } from "../../components/ui";
 import { InputCoalescer } from "./inputCoalescer";
 import { translate as t } from "../../i18n";
 import { DEFAULT_TERMINAL_PREFERENCES, TERMINAL_FONT_FAMILY, TERMINAL_SCROLLBACK, type TerminalPreferences } from "./terminalPreferences";
-import { openTerminalPath, workspaceStatus, type TerminalOutput, type TerminalSummary } from "./api";
-import { parseTerminalOscUri, terminalPaste, type TerminalFileLinkHandler, type TerminalLinkTarget, type TerminalRecord, type TerminalRecordReader } from "./terminalActions";
+import { workspaceStatus, type TerminalOutput, type TerminalSummary } from "./api";
+import { parseTerminalOscUri, terminalPaste, type TerminalLinkHandler, type TerminalLinkTarget, type TerminalRecord, type TerminalRecordReader } from "./terminalActions";
 import { WORKSPACE_PATH_DRAG, draggedWorkspacePath, dropPathText } from "./terminalDrop";
 import { terminalLinkProvider } from "./terminalLinks";
 import { terminalRecordLinkProvider } from "./terminalRecordLinks";
@@ -44,9 +44,9 @@ const INITIAL_STATUS_FAST_RETRIES = 20;
 const RECORD_LINK_CACHE_MS = 3000;
 
 
-export default function TerminalView({ terminal, platform, shellFirst = false, interactive = true, active = true, focusRequest = 0, searchRequest = 0, preferences = DEFAULT_TERMINAL_PREFERENCES, aiTool = false, onEnded, onForegroundChange, onFileLink, onReadRecord, onSendToAi }: { terminal: TerminalSummary; platform: Platform; shellFirst?: boolean; aiTool?: boolean; interactive?: boolean; active?: boolean; focusRequest?: number; searchRequest?: number; preferences?: TerminalPreferences; onEnded?: () => void; onForegroundChange?: () => void | Promise<unknown>;
+export default function TerminalView({ terminal, platform, shellFirst = false, interactive = true, active = true, focusRequest = 0, searchRequest = 0, preferences = DEFAULT_TERMINAL_PREFERENCES, aiTool = false, onEnded, onForegroundChange, onLink, onReadRecord, onSendToAi }: { terminal: TerminalSummary; platform: Platform; shellFirst?: boolean; aiTool?: boolean; interactive?: boolean; active?: boolean; focusRequest?: number; searchRequest?: number; preferences?: TerminalPreferences; onEnded?: () => void; onForegroundChange?: () => void | Promise<unknown>;
   /** ADR0446: opens a file link inside a workspace root in the built-in editor; false falls back to the confirmation. */
-  onFileLink?: TerminalFileLinkHandler;
+  onLink?: TerminalLinkHandler;
   /** ADR0562: resolves underlined Markdown labels whose target the program did not send. */
   onReadRecord?: TerminalRecordReader;
   /** ADR0460: sends selected terminal output into the AI prompt/notepad. */
@@ -66,8 +66,8 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
   const foregroundCallback = useRef(onForegroundChange);
   useLayoutEffect(() => { foregroundCallback.current = onForegroundChange; }, [onForegroundChange]);
   useLayoutEffect(() => { endedCallback.current = onEnded; }, [onEnded]);
-  const fileLinkCallback = useRef(onFileLink);
-  useLayoutEffect(() => { fileLinkCallback.current = onFileLink; }, [onFileLink]);
+  const linkCallback = useRef(onLink);
+  useLayoutEffect(() => { linkCallback.current = onLink; }, [onLink]);
   const recordCallback = useRef(onReadRecord);
   useLayoutEffect(() => { recordCallback.current = onReadRecord; }, [onReadRecord]);
   const focusTerminal = () => {
@@ -129,9 +129,6 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
   const [pastePreview, setPastePreview] = useState<string | null>(null);
   const pendingPaste = useRef<string | null>(null);
   const submitPaste = useRef<(() => void) | null>(null);
-  const [pendingLink, setPendingLink] = useState<TerminalLinkTarget | null>(null);
-  const [linkError, setLinkError] = useState(false);
-  const [openingLink, setOpeningLink] = useState(false);
   const linkInFlight = useRef(false);
   const clipboardRef = useRef<ReturnType<typeof installTerminalClipboard> | null>(null);
   const [clipboardMenu, setClipboardMenu] = useState<ClipboardMenu | null>(null);
@@ -144,8 +141,8 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
     const timer = setTimeout(() => setClipboardFeedback(null), 3000);
     return () => clearTimeout(timer);
   }, [clipboardFeedback]);
-  useLayoutEffect(() => { if (searchOpen || pastePreview !== null || pendingLink || clipboardMenu) clickRef.current?.cancel(); if (searchOpen || pastePreview !== null || pendingLink) clipboardRef.current?.invalidate(); }, [searchOpen, pastePreview, pendingLink, clipboardMenu]);
-  const clearActions = () => { clickRef.current?.cancel(); wheelRef.current?.reset(); clipboardRef.current?.invalidate(); setTranslating(null); pendingPaste.current = null; setPastePreview(null); setPendingLink(null); setLinkError(false); };
+  useLayoutEffect(() => { if (searchOpen || pastePreview !== null || clipboardMenu) clickRef.current?.cancel(); if (searchOpen || pastePreview !== null) clipboardRef.current?.invalidate(); }, [searchOpen, pastePreview, clipboardMenu]);
+  const clearActions = () => { clickRef.current?.cancel(); wheelRef.current?.reset(); clipboardRef.current?.invalidate(); setTranslating(null); pendingPaste.current = null; setPastePreview(null); };
   useLayoutEffect(() => {
     if (!active || !interactive) { clearActions(); setSearchOpen(false); searchAddonRef.current?.clearDecorations(); }
   }, [active, interactive]);
@@ -174,16 +171,6 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
     setBlocks(extractTerminalBlocks(lines, oscMarkers.current, from));
   };
   const closeSearch = () => { setSearchOpen(false); searchAddonRef.current?.clearDecorations(); xtermRef.current?.clearSelection(); if (activeRef.current && interactiveRef.current) xtermRef.current?.focus(); };
-  const openPendingLink = async () => {
-    if (!pendingLink || linkInFlight.current || !activeRef.current || !interactiveRef.current || document.hidden) return;
-    linkInFlight.current = true; setOpeningLink(true); setLinkError(false);
-    try {
-      if (pendingLink.kind === "url") await invoke("workspace_open_url", { url: pendingLink.value });
-      else await openTerminalPath(pendingLink.value, terminal.working_directory);
-      setPendingLink(null);
-    } catch { setLinkError(true); }
-    finally { linkInFlight.current = false; setOpeningLink(false); }
-  };
   useEffect(() => {
     const node = element.current;
     if (!node) return;
@@ -238,16 +225,11 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
     const activateTerminalLink = (event: MouseEvent, link: TerminalLinkTarget) => {
       event.preventDefault();
       if (!event.isTrusted || stopped || !activeRef.current || !interactiveRef.current || document.hidden || document.querySelector("dialog[open]")) return;
-      clickRef.current?.cancel(); setLinkError(false);
-      const open = fileLinkCallback.current;
-      if (link.kind !== "file" || !open || linkInFlight.current) { setPendingLink(link); return; }
-      // ADR0446/ADR0547: an editor-viewable file inside a workspace root opens in the editor;
-      // directories, non-previewable media/binary files and outside paths use confirmation + system open.
+      clickRef.current?.cancel();
+      const open = linkCallback.current;
+      if (!open || linkInFlight.current) return;
       linkInFlight.current = true;
-      void open(terminal, link).catch(() => false).then(opened => {
-        linkInFlight.current = false;
-        if (!opened && !stopped && activeRef.current && interactiveRef.current && !document.hidden && !document.querySelector("dialog[open]")) setPendingLink(link);
-      });
+      void open(terminal, link).catch(() => undefined).then(() => { linkInFlight.current = false; });
     };
     const links = xterm.registerLinkProvider(terminalLinkProvider(xterm, activateTerminalLink));
     let recordLinkHovered = false;
@@ -274,9 +256,13 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
     // ADR0547: admit validated OSC 8 http(s) and local file:// hyperlinks through the same safe handler.
     xterm.options.linkHandler = {
       allowNonHttpProtocols: true,
-      activate: (event, uri) => {
+      activate: (event, uri, range) => {
         const target = parseTerminalOscUri(uri);
-        if (target) activateTerminalLink(event, target);
+        if (!target) return;
+        // ADR0584: the row's own text goes along so a disguised address is not opened.
+        const shown = xterm.buffer.active.getLine(range.start.y - 1)?.translateToString(true, range.start.x - 1, range.end.y === range.start.y ? range.end.x : undefined) ?? "";
+        const wraps = range.end.y > range.start.y || range.end.x >= xterm.cols;
+        activateTerminalLink(event, target.kind === "url" ? { ...target, shown, ...(wraps ? { shownWraps: true } : {}) } : target);
       },
     };
     setError(recoveryLease ? null : t("未确认输入缓存已满，请先核对并关闭其他终端。")); setInputRejection(null); setEnded(false); setHostState("unknown"); foregroundRef.current = "unknown"; setHostError(false); setToolExitNotice(false); setToolExiting(false);
@@ -722,7 +708,6 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
       </ul>}
     </div> : null}
     {pastePreview !== null ? <Modal title={t("确认多行粘贴")} onClose={() => { pendingPaste.current = null; setPastePreview(null); }}><p>{t("多行内容可能执行多条命令，请确认目标终端和内容。")}</p><strong>{terminal.display_name}</strong><textarea className="terminal-paste-preview" aria-label={t("待粘贴内容")} readOnly value={pastePreview} rows={8} /><div className="modal-actions"><button type="button" className="button subtle" onClick={() => { pendingPaste.current = null; setPastePreview(null); }}>{t("取消")}</button><button type="button" className="button" onClick={event => { if (event.isTrusted) submitPaste.current?.(); }}>{t("确认粘贴")}</button></div></Modal> : null}
-    {pendingLink ? <Modal title={t("打开终端链接")} onClose={() => { if (!linkInFlight.current) setPendingLink(null); }}><p>{t("终端输出不可信，请确认后再打开。")}</p><code className="terminal-link-target">{pendingLink.value}</code>{pendingLink.kind === "file" ? <p className="field-hint">{t("文件或文件夹将用系统默认应用打开；行号仅供参考。")}{pendingLink.line ? ` ${pendingLink.line}${pendingLink.column ? `:${pendingLink.column}` : ""}` : ""}</p> : null}{linkError ? <Notice tone="warning">{t("无法安全打开此链接，请检查网址或文件权限。")}</Notice> : null}<div className="modal-actions"><button type="button" className="button subtle" disabled={openingLink} onClick={() => setPendingLink(null)}>{t("取消")}</button><button type="button" className="button" disabled={openingLink} onClick={event => { if (event.isTrusted) void openPendingLink(); }}>{t("确认打开")}</button></div></Modal> : null}
     <TerminalNotices connectionLost={connectionLost} hostError={hostError && shellFirst} error={error} inputRejection={inputRejection}
       historyGap={historyGap} toolExitNotice={toolExitNotice} toolExiting={toolExiting} ended={ended} unconfirmed={unconfirmed ?? ""} inputPending={inputPending}
       reconnect={() => setReadRetry(value => value + 1)} discard={() => discardInput.current?.()} />

@@ -20,9 +20,9 @@ export function safeTerminalUrl(value: string): string | null {
   } catch { return null; }
 }
 
-export type TerminalLinkTarget = { kind: "url"; value: string } | { kind: "file"; value: string; line?: number; column?: number };
-/** ADR0446: opens a file link in the built-in editor; resolves false to fall back to the confirmation. */
-export type TerminalFileLinkHandler = (terminal: TerminalSummary, link: Extract<TerminalLinkTarget, { kind: "file" }>) => Promise<boolean>;
+export type TerminalLinkTarget = { kind: "url"; value: string; /** ADR0584: the text shown for a link whose target is not that text. */ shown?: string; shownWraps?: boolean } | { kind: "file"; value: string; line?: number; column?: number; /** ADR0583: directories mentioned around a relative link, nearest first. */ nearby?: readonly string[] };
+/** ADR0584: opens any link of a terminal; reports its own failures and never asks first. */
+export type TerminalLinkHandler = (terminal: TerminalSummary, link: TerminalLinkTarget) => Promise<void>;
 /**
  * ADR0562: assistant messages that may be on screen. `linked` is false when the Service could not tie
  * the terminal to one conversation and these are only candidates from the same directory.
@@ -99,6 +99,28 @@ export function parseTerminalOscUri(uri: string): TerminalLinkTarget | null {
   const url = safeTerminalUrl(uri);
   if (url) return { kind: "url", value: url };
   return parseTerminalFileUrl(uri);
+}
+
+const siteOf = (host: string) => host.toLowerCase().replace(/^www\./, "");
+
+/**
+ * ADR0584: whether the text shown for a link names a web address on another site than its target.
+ * An address cut off by "…", or by the end of the row (`rowEnd`), counts as the same when the target
+ * continues it.
+ */
+export function disguisesUrl(shown: string, target: string, rowEnd = false): boolean {
+  const actual = new URL(target);
+  for (const match of shown.matchAll(/(?:https?:\/\/|\bwww\.)[^\s<>"'`，。；！？：（）【】《》「」、]+/giu)) {
+    const [text] = match[0].split(/…|\.{3}/, 1);
+    const cut = text !== match[0] || (rowEnd && match.index + match[0].length === shown.trimEnd().length);
+    let host: string;
+    try { host = new URL(/^https?:/i.test(text) ? text : `https://${text}`).hostname; } catch { host = ""; }
+    if (siteOf(host) === siteOf(actual.hostname)) continue;
+    const bare = (value: string) => value.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "");
+    if (cut && bare(actual.href).startsWith(bare(text))) continue;
+    return true;
+  }
+  return false;
 }
 
 const LOCAL_PATH_CHARS = /^[\p{L}\p{N}_@+./-]+$/u;

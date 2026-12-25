@@ -154,6 +154,21 @@ impl ServiceState {
         )
     }
 
+    /// ADR0581: whether some pi may have this conversation open. `None` when that cannot be told:
+    /// a pi without the Vibe extension does not say which conversation it holds.
+    pub(super) async fn pi_conversation_open(&self, id: Uuid) -> Option<bool> {
+        if self
+            .live_pi_sessions()
+            .await
+            .iter()
+            .any(|(live, _)| *live == id)
+            || self.pi_presence_owners().await?.contains_key(&id)
+        {
+            return Some(true);
+        }
+        (self.unintegrated_pi_processes().await? == 0).then_some(false)
+    }
+
     /// Whether this Service has any live tracked or presence-locked pi session.
     pub(super) async fn pi_has_active_sessions(&self) -> bool {
         if !self.live_pi_sessions().await.is_empty() {
@@ -321,7 +336,7 @@ impl ServiceState {
         Ok(())
     }
 
-    fn pi_home(&self) -> Result<PathBuf, ApiError> {
+    pub(super) fn pi_home(&self) -> Result<PathBuf, ApiError> {
         let runtime = self.tool_runtime(ToolKind::Pi).ok_or_else(unavailable)?;
         runtime.home.canonicalize().map_err(|_| unavailable())
     }

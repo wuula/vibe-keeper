@@ -913,3 +913,66 @@ async fn plain_terminals_reuse_each_sessions_native_home_after_config_edit_and_r
     // Planning ordinary shells never starts another AI terminal.
     assert_eq!(server.state.recorded_spawns().len(), 2);
 }
+
+#[tokio::test]
+async fn phones_share_the_computers_records_including_native_content() {
+    use vibe_remote::{RemoteConversationError, RemoteConversationSource};
+    let (_dir, _config, server, _owner, _) = fixture().await;
+    let state = &server.state;
+    let phone = crate::access::ServiceRemoteConversationSource {
+        state: Arc::downgrade(state),
+    };
+    for tool in [
+        ToolKind::Codex,
+        ToolKind::Claude,
+        ToolKind::Pi,
+        ToolKind::Antigravity,
+    ] {
+        let request = draft(tool);
+        let id = request.config_id;
+        let created = phone.save_model_config(request.clone()).await.unwrap();
+        assert_eq!(
+            phone.model_configs().await,
+            state
+                .list_model_configs()
+                .map_err(|_| RemoteConversationError::Unavailable)
+        );
+        assert_eq!(state.read_model_config(id).await.unwrap(), created);
+        assert_eq!(phone.read_model_config(id).await.unwrap(), created);
+        // Repeating an unconfirmed create cannot produce a second configuration.
+        assert_eq!(
+            phone.save_model_config(request).await,
+            Err(RemoteConversationError::StaleRequest)
+        );
+        let native = ModelConfigPreviewRequest {
+            tool,
+            config: created.content.config.clone(),
+            simple: None,
+        };
+        assert_eq!(
+            phone.preview_model_config(native.clone()).await.unwrap(),
+            created.content
+        );
+        let advanced = phone
+            .save_model_config(ModelConfigSaveRequest {
+                config_id: id,
+                expected_revision: Some(created.summary.revision),
+                name: "高级".into(),
+                mode: ModelConfigMode::Advanced,
+                content: native,
+            })
+            .await
+            .unwrap();
+        assert_eq!(advanced.summary.mode, ModelConfigMode::Advanced);
+        assert_eq!(state.read_model_config(id).await.unwrap(), advanced);
+    }
+    let invalid = ModelConfigPreviewRequest {
+        tool: ToolKind::Claude,
+        config: "not json".into(),
+        simple: None,
+    };
+    assert_eq!(
+        phone.preview_model_config(invalid).await,
+        Err(RemoteConversationError::InvalidRequest)
+    );
+}

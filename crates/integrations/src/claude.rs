@@ -623,6 +623,19 @@ impl ClaudeAdapter {
         Ok(bytes)
     }
 
+    /// ADR0582: a private copy that ends with the turn of the reply `message`.
+    /// # Errors
+    /// Rejects the same records as a cross-tool import, unknown replies and unfinished turns.
+    pub fn branch_record(
+        &self,
+        id: &ToolSessionId,
+        message: &str,
+        snapshot: Uuid,
+    ) -> Result<crate::BranchRecord, crate::BranchError> {
+        let bytes = self.continuation_import_record(id)?;
+        crate::branch::claude_branch(&bytes, id.as_str(), message, snapshot)
+    }
+
     /// Reads an exclusive native history page without opening another session.
     /// # Errors
     /// Rejects unsafe/ambiguous records and stale cursors.

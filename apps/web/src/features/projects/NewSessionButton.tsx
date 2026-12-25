@@ -8,6 +8,7 @@ import { isContinuationTool, LAUNCH_TOOLS, type ToolKind } from "../../lib/model
 import { remoteOperationId } from "../remote/remote";
 import { launchMessage, launchSession, launchStatus, listProjects, projectError, type CreatedRemoteLaunch, type LaunchRequest, type LaunchStatus, type ProjectList } from "./projects";
 import type { ModelConfigSummary } from "../model-configs/modelConfigs";
+import { RemoteModelConfigEditor } from "../remote/RemoteModelConfigs";
 import { translate as t } from "../../i18n";
 import { mergeRecentDirectories, normalizeRecentDirectory, readRecentDirectories, rememberDirectory, removeRecentDirectory, type NewSessionPreset, type NewSessionRequest } from "./newSessionState";
 import { ProjectDirectoryDropdown } from "./ProjectDirectoryDropdown";
@@ -48,6 +49,7 @@ export function NewSessionButton({ remote = false, disabled = false, compact = f
   const [inheritConfig, setInheritConfig] = useState(false);
   const [tool, setTool] = useState<LaunchProgram>(initialPending.current ? initialPending.current.tool ?? "codex" : remote ? "codex" : "shell");
   const [modelConfig, setModelConfig] = useState<ModelConfigSummary | null | undefined>(undefined);
+  const [addingConfig, setAddingConfig] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -274,7 +276,7 @@ export function NewSessionButton({ remote = false, disabled = false, compact = f
           : <label>{t("AI 工具")}<select aria-label={t("AI 工具")} value={tool} disabled={fieldsDisabled} onChange={(event) => { setTool(event.target.value as LaunchProgram); setModelConfig(null); setInheritConfig(false); }}><option value="shell">{t("普通 Shell（不启动 AI）")}</option>{LAUNCH_TOOLS.map((value) => <option key={value} value={value} disabled={!catalog?.tools.some((row) => row.tool === value && row.available)}>{value === "claude" ? "Claude" : toolLabel(value)}{catalog?.tools.some((row) => row.tool === value && row.available) ? "" : t("（未安装或不可用）")}</option>)}</select></label>}
         {tool !== "shell" ? <>
         {/* ADR0533: the explanation sits in the ⓘ beside the title; only live state stays visible. */}
-        {remote ? <div className="new-session-field"><span className="new-session-label">{t("模型配置（可选）")}<SettingsHint title={t("模型配置")}><p>{t("不选择时使用本工具的本机默认配置；选择保存的配置只影响这个新窗口，不修改工具全局配置或其它软件。")}</p>{preset?.configSource ? <p>{t("默认沿用来源的配置目录，不修改源会话；运行时参数、项目配置和代理路由仍由工具决定。")}</p> : null}</SettingsHint></span><SelectDropdown label={t("模型配置（可选）")} value={inheritConfig && preset?.tool === tool ? "source" : modelConfig ? configValue(modelConfig) : ""} options={remoteModelConfigOptions} disabled={fieldsDisabled} onChange={(next) => { setInheritConfig(next === "source"); setModelConfig(matchingConfigs.find(config => configValue(config) === next) ?? null); }} /></div>
+        {remote ? <div className="new-session-field"><span className="new-session-label">{t("模型配置（可选）")}<SettingsHint title={t("模型配置")}><p>{t("不选择时使用本工具的本机默认配置；选择保存的配置只影响这个新窗口，不修改工具全局配置或其它软件。")}</p>{preset?.configSource ? <p>{t("默认沿用来源的配置目录，不修改源会话；运行时参数、项目配置和代理路由仍由工具决定。")}</p> : null}</SettingsHint></span><SelectDropdown label={t("模型配置（可选）")} value={inheritConfig && preset?.tool === tool ? "source" : modelConfig ? configValue(modelConfig) : ""} options={remoteModelConfigOptions} disabled={fieldsDisabled} onChange={(next) => { setInheritConfig(next === "source"); setModelConfig(matchingConfigs.find(config => configValue(config) === next) ?? null); }} /><button type="button" className="text-button remote-config-add" disabled={fieldsDisabled} onClick={() => setAddingConfig(true)}><Icon name="plus" />{t("添加模型配置")}</button></div>
           : <label><span className="new-session-label">{t("模型配置（可选）")}<SettingsHint title={t("模型配置")}><p>{t("不选择时使用本工具的本机默认配置；选择保存的配置只影响这个新窗口，不修改工具全局配置或其它软件。")}</p>{preset?.configSource ? <p>{t("默认沿用来源的配置目录，不修改源会话；运行时参数、项目配置和代理路由仍由工具决定。")}</p> : null}</SettingsHint></span><select aria-label={t("模型配置（可选）")} value={inheritConfig && preset?.tool === tool ? "source" : modelConfig ? configValue(modelConfig) : ""} disabled={fieldsDisabled} onChange={event => { setInheritConfig(event.target.value === "source"); setModelConfig(matchingConfigs.find(config => configValue(config) === event.target.value) ?? null); }}><option value="">{t("本机默认配置")}</option>{preset?.configSource && preset.tool === tool ? <option value="source">{t("沿用来源会话配置")}</option> : null}{matchingConfigs.map(config => <option key={config.config_id} value={configValue(config)}>{config.name}{config.model ? ` · ${config.model}` : ""}</option>)}{modelConfig && !configCurrent ? <option value={configValue(modelConfig)} disabled>{t("所选配置已变化，请重新选择")}</option> : null}</select></label>}
         {preset && !preset.configSource && !preset.folderOnly ? <p className="field-hint">{t("来源终端尚无可核验的 AI 配置，请选择工具和配置。")}</p> : null}
         </> : <p className="field-hint">{t("仅打开普通 Shell，不启动 AI，也不沿用来源的 AI 配置。内置终端会保留在会话列表中。")}</p>}
@@ -299,5 +301,11 @@ export function NewSessionButton({ remote = false, disabled = false, compact = f
         <div className="modal-actions">{remote ? <button type="button" className="text-button new-session-refresh" disabled={busy || reading} onClick={() => void reload()}><Icon name="refresh" />{t("刷新目录")}</button> : null}<button type="button" className="button subtle" disabled={busy} onClick={closeForm}>{t("取消")}</button>{operation.current ? <button type="button" className="button primary" disabled={busy} onClick={() => void query()}>{busy ? t("正在处理…") : t("查询启动结果")}</button> : !contextExpanded && !contextLocked ? <button className="button primary" aria-label={remote ? t("在电脑内置终端创建") : t("在内置终端创建")} disabled={busy || (reading && !catalog) || !allowed}>{busy ? t("正在创建…") : remote ? t("在电脑内置终端创建") : t("在内置终端创建")}</button> : null}</div>
       </form>
     </Modal> : null}
+    {open && remote && addingConfig && tool !== "shell" ? <RemoteModelConfigEditor tool={tool} onClose={() => setAddingConfig(false)} onSaved={(config) => {
+      // ADR0578: stored on the computer; select it here and refresh the shared list.
+      setAddingConfig(false); setInheritConfig(false); setModelConfig(config);
+      setCatalog((old) => old ? { ...old, model_configs: [...(old.model_configs ?? []).filter((row) => row.config_id !== config.config_id), config] } : old);
+      announce(t("配置已保存到电脑。")); void reload();
+    }} /> : null}
   </>;
 }

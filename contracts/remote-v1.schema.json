@@ -45,6 +45,27 @@
     "interaction_snapshot": {
       "$ref": "#/$defs/InteractionSnapshot"
     },
+    "model_config_content": {
+      "$ref": "#/$defs/ModelConfigContent"
+    },
+    "model_config_detail": {
+      "$ref": "#/$defs/ModelConfigDetail"
+    },
+    "model_config_diagnostic": {
+      "$ref": "#/$defs/ModelConfigDiagnosticResult"
+    },
+    "model_config_list": {
+      "$ref": "#/$defs/ModelConfigList"
+    },
+    "model_config_preview_request": {
+      "$ref": "#/$defs/ModelConfigPreviewRequest"
+    },
+    "model_config_save_request": {
+      "$ref": "#/$defs/ModelConfigSaveRequest"
+    },
+    "model_config_target": {
+      "$ref": "#/$defs/RemoteModelConfigTarget"
+    },
     "output": {
       "$ref": "#/$defs/OutputFrame"
     },
@@ -57,6 +78,18 @@
     "pair_response": {
       "$ref": "#/$defs/PairDeviceResponse"
     },
+    "past_session_list": {
+      "$ref": "#/$defs/RemotePastSessionList"
+    },
+    "past_session_query": {
+      "$ref": "#/$defs/RemotePastSessionQuery"
+    },
+    "past_session_read": {
+      "$ref": "#/$defs/RemotePastSessionRead"
+    },
+    "past_session_resume_request": {
+      "$ref": "#/$defs/RemotePastSessionResumeRequest"
+    },
     "project_list": {
       "$ref": "#/$defs/ProjectListResult"
     },
@@ -65,6 +98,9 @@
     },
     "revoke_request": {
       "$ref": "#/$defs/RevokeDeviceRequest"
+    },
+    "session_branch_request": {
+      "$ref": "#/$defs/RemoteSessionBranchRequest"
     },
     "session_close_request": {
       "$ref": "#/$defs/RemoteSessionCloseRequest"
@@ -179,6 +215,18 @@
     "session_compact_result",
     "session_close_request",
     "session_close_result",
+    "past_session_query",
+    "past_session_list",
+    "past_session_read",
+    "past_session_resume_request",
+    "session_branch_request",
+    "model_config_list",
+    "model_config_save_request",
+    "model_config_detail",
+    "model_config_preview_request",
+    "model_config_content",
+    "model_config_target",
+    "model_config_diagnostic",
     "file_view",
     "file_locate_request",
     "file_location",
@@ -187,6 +235,16 @@
     "resume"
   ],
   "$defs": {
+    "ConnectionDiagnosticState": {
+      "type": "string",
+      "enum": [
+        "reachable",
+        "timeout",
+        "connection_failed",
+        "tls_failed",
+        "request_failed"
+      ]
+    },
     "ConversationActions": {
       "type": "object",
       "properties": {
@@ -1393,11 +1451,162 @@
         "available"
       ]
     },
+    "ModelConfigContent": {
+      "type": "object",
+      "properties": {
+        "config": {
+          "type": "string"
+        },
+        "simple": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SimpleModelConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "config"
+      ]
+    },
+    "ModelConfigDetail": {
+      "type": "object",
+      "properties": {
+        "content": {
+          "$ref": "#/$defs/ModelConfigContent"
+        },
+        "summary": {
+          "$ref": "#/$defs/ModelConfigSummary"
+        }
+      },
+      "required": [
+        "summary",
+        "content"
+      ]
+    },
+    "ModelConfigDiagnosticResult": {
+      "type": "object",
+      "properties": {
+        "config_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "elapsed_ms": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "http_status": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "proxy_used": {
+          "type": "boolean"
+        },
+        "revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "state": {
+          "$ref": "#/$defs/ConnectionDiagnosticState"
+        }
+      },
+      "required": [
+        "config_id",
+        "revision",
+        "proxy_used",
+        "state",
+        "elapsed_ms"
+      ]
+    },
+    "ModelConfigList": {
+      "type": "object",
+      "properties": {
+        "configs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelConfigSummary"
+          }
+        }
+      },
+      "required": [
+        "configs"
+      ]
+    },
     "ModelConfigMode": {
       "type": "string",
       "enum": [
         "simple",
         "advanced"
+      ]
+    },
+    "ModelConfigPreviewRequest": {
+      "type": "object",
+      "properties": {
+        "config": {
+          "type": "string"
+        },
+        "simple": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SimpleModelConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolKind"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "config"
+      ]
+    },
+    "ModelConfigSaveRequest": {
+      "type": "object",
+      "properties": {
+        "config_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "content": {
+          "$ref": "#/$defs/ModelConfigPreviewRequest"
+        },
+        "expected_revision": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "mode": {
+          "$ref": "#/$defs/ModelConfigMode"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "config_id",
+        "name",
+        "mode",
+        "content"
       ]
     },
     "ModelConfigSelection": {
@@ -2121,10 +2330,201 @@
         "input_ack"
       ]
     },
+    "RemoteModelConfigTarget": {
+      "description": "Body of `POST /v1/model-configs/{config_id}/remove` and `/diagnose` (ADR0578).",
+      "type": "object",
+      "properties": {
+        "expected_revision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "expected_revision"
+      ]
+    },
+    "RemotePastSession": {
+      "description": "One finished conversation in a tool's own records on the computer (ADR0581).",
+      "type": "object",
+      "properties": {
+        "launch_config": {
+          "description": "Which configuration continuing it uses; absent when its origin is unknown.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConversationLaunchConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolKind"
+        },
+        "updated_at_ms": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "working_directory": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "tool",
+        "title",
+        "working_directory",
+        "updated_at_ms"
+      ]
+    },
+    "RemotePastSessionList": {
+      "description": "`GET /v1/past-sessions`, newest first (ADR0581).",
+      "type": "object",
+      "properties": {
+        "next_cursor": {
+          "description": "Pass as `before` to read older conversations; null when there are none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sessions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RemotePastSession"
+          }
+        }
+      },
+      "required": [
+        "sessions"
+      ]
+    },
+    "RemotePastSessionQuery": {
+      "description": "Query of `GET /v1/past-sessions`; `q` covers all history, not only the last days.",
+      "type": "object",
+      "properties": {
+        "before": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "directory": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "q": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "RemotePastSessionRead": {
+      "description": "`GET /v1/past-sessions/{session_id}`: its newest messages. Older ones use the ordinary\nsession history route.",
+      "type": "object",
+      "properties": {
+        "history": {
+          "$ref": "#/$defs/ConversationHistory"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "resume_unavailable_reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RemoteResumeUnavailableReason"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session": {
+          "$ref": "#/$defs/RemotePastSession"
+        },
+        "source_truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "session",
+        "history",
+        "source_truncated"
+      ]
+    },
+    "RemotePastSessionResumeRequest": {
+      "description": "Body of `POST /v1/past-sessions/{session_id}/resume` (ADR0581).",
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "operation_id"
+      ]
+    },
     "RemoteReadyKind": {
       "type": "string",
       "enum": [
         "ready"
+      ]
+    },
+    "RemoteResumeUnavailableReason": {
+      "description": "Why a readable past conversation cannot be continued now (ADR0581).",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "directory_missing",
+            "tool_unavailable",
+            "workspace_untrusted",
+            "already_open"
+          ]
+        },
+        {
+          "description": "Whether it is open elsewhere could not be determined.",
+          "type": "string",
+          "const": "unconfirmed"
+        }
+      ]
+    },
+    "RemoteSessionBranchRequest": {
+      "description": "Body of `POST /v1/sessions/{session_id}/branch` (ADR0582).",
+      "type": "object",
+      "properties": {
+        "message_id": {
+          "description": "An assistant message from the history of this session.",
+          "type": "string"
+        },
+        "operation_id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "message_id"
       ]
     },
     "RemoteSessionCloseRequest": {
@@ -2389,6 +2789,26 @@
         "runtime_generation"
       ]
     },
+    "SimpleModelConfig": {
+      "type": "object",
+      "properties": {
+        "api_key": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "api_key",
+        "model"
+      ]
+    },
     "TerminalIntegration": {
       "description": "Context belongs to one managed tool launch, never to every later command in a shell.\nUnknown routes deliberately fail deserialization instead of falling back to legacy.",
       "oneOf": [
@@ -2600,6 +3020,24 @@
           "required": [
             "kind",
             "root_id"
+          ]
+        },
+        {
+          "description": "ADR0583: a folder named by a terminal link outside every root. Only one regular file directly\ninside it can be viewed or handed to the system; it can never be listed, searched or written.",
+          "type": "object",
+          "properties": {
+            "directory": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "local_file"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "directory"
           ]
         }
       ]

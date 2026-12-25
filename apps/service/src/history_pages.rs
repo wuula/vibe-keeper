@@ -20,14 +20,7 @@ impl ServiceState {
             })
             .await?;
         if initial.conversation.not_started {
-            if before.is_some() {
-                return Err(stale());
-            }
-            return Ok(ConversationHistoryPage {
-                history: initial.history.unwrap_or_default(),
-                next_cursor: None,
-                source_truncated: false,
-            });
+            return started_page(initial.history.unwrap_or_default(), before.as_deref());
         }
         let tool = super::conversations::session_tool(&session)?;
         if tool == ToolKind::Pi {
@@ -79,10 +72,65 @@ impl ServiceState {
         Ok(page)
     }
 }
+/// ADR0582: a conversation without its own record can still show the messages it was branched with.
+fn started_page(
+    mut history: vibe_protocol::ConversationHistory,
+    before: Option<&str>,
+) -> Result<ConversationHistoryPage, ApiError> {
+    if let Some(cursor) = before {
+        let end = history
+            .messages
+            .iter()
+            .position(|message| message.id == cursor)
+            .ok_or_else(stale)?;
+        history.messages.truncate(end);
+    }
+    let source_truncated = history.truncated;
+    let start = history.messages.len().saturating_sub(50);
+    history.messages.drain(..start);
+    let next_cursor = (start > 0).then(|| history.messages[0].id.clone());
+    history.truncated |= start > 0;
+    Ok(ConversationHistoryPage {
+        history,
+        next_cursor,
+        source_truncated,
+    })
+}
+
 fn stale() -> ApiError {
     ApiError::new(
         ErrorCode::StaleTarget,
         "history cursor expired; reload recent history",
         false,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vibe_protocol::{ConversationHistory, ConversationMessage, ConversationRole};
+
+    #[test]
+    fn a_conversation_without_a_record_pages_through_its_branched_messages() {
+        let history = ConversationHistory {
+            messages: (0..120)
+                .map(|index| ConversationMessage {
+                    id: format!("m{index}"),
+                    role: ConversationRole::User,
+                    text: "text".into(),
+                    recorded_at: None,
+                    native_turn_id: None,
+                })
+                .collect(),
+            ..ConversationHistory::default()
+        };
+        let page = |before| started_page(history.clone(), before).unwrap();
+        assert_eq!(page(None).next_cursor.as_deref(), Some("m70"));
+        let last = page(Some("m20"));
+        assert_eq!(last.history.messages.len(), 20);
+        assert_eq!(last.next_cursor, None);
+        assert!(started_page(history.clone(), Some("gone")).is_err());
+        let empty = started_page(ConversationHistory::default(), None).unwrap();
+        assert!(empty.history.messages.is_empty() && empty.next_cursor.is_none());
+    }
 }

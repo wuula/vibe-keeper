@@ -104,9 +104,11 @@ mod guard_defaults;
 mod guards;
 use guards::{dispatch_guard, error_code_text, guard_storage_api_error};
 
+mod branching;
 mod config_files;
 mod model_configs;
 pub mod model_gateway;
+mod past_sessions;
 mod projects;
 mod receipts;
 mod terminal_input;
@@ -485,6 +487,7 @@ struct ServiceState {
     claude_launch_settings: std::sync::OnceLock<PathBuf>,
     /// ADR0389: live pi sessions reported by the per-launch extension.
     compactions: compaction::Jobs,
+    past_sessions: past_sessions::Runtime,
     pi_sessions: Mutex<pi_integration::PiRuntime>,
     pi_launch_extension: std::sync::OnceLock<PathBuf>,
     /// ADR0418: serializes global pi extension reads, refreshes, and toggles.
@@ -758,6 +761,7 @@ impl ServiceServer {
             claude_integration: AsyncMutex::new(claude_integration::IntegrationRuntime::default()),
             claude_launch_settings: std::sync::OnceLock::new(),
             compactions: compaction::Jobs::default(),
+            past_sessions: past_sessions::Runtime::default(),
             pi_sessions: Mutex::new(pi_integration::PiRuntime::default()),
             pi_launch_extension: std::sync::OnceLock::new(),
             pi_global_integration: AsyncMutex::new(()),

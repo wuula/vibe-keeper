@@ -16,7 +16,7 @@ import { openFind } from "./findPanel";
 import { locateFile, type FileRepo } from "../git/fileRepo";
 import type { DiffTabModel } from "../git/DiffView";
 import type { LogTabModel } from "../git/LogView";
-import { base64Utf8, FILE_WRITE_MAX_BYTES, fileStat, formatWorkspaceFile, openFile, openFileWith, pathStamps, readWorkspaceFile, utf8Base64, workspaceErrorCode, writeFile, WORKSPACE_POLL_MS, type LoadedFile, type WorkspaceTarget } from "../workspace/api";
+import { base64Utf8, FILE_WRITE_MAX_BYTES, fileStat, formatWorkspaceFile, isLocalFileRoot, openFile, openFileWith, pathStamps, readWorkspaceFile, rootIdTarget, utf8Base64, workspaceErrorCode, writeFile, WORKSPACE_POLL_MS, type LoadedFile, type WorkspaceTarget } from "../workspace/api";
 import { createCodeView, revealPosition, type CodeCursor, type CodeIndent } from "./codeView";
 import { AUTO_SAVE_DELAY_MS, editorPreferences, subscribeEditorPreferences } from "./editorPreferences";
 import { shortcutLabel, shortcutPlatform, subscribeShortcuts, useShortcutOverrides } from "../shortcuts/shortcuts";
@@ -48,7 +48,9 @@ type MarkdownMode = "source" | "split" | "preview";
 const markdownModes = new Map<string, MarkdownMode>();
 
 export default function FileViewer({ tab, announce, onDirtyChange, reveal, onOpenDiff, onOpenLog }: { tab: FileTab; announce: Announce; onDirtyChange: (key: string, dirty: boolean) => void; reveal?: FileReveal; onOpenDiff?: (model: Omit<DiffTabModel, "key">) => void; onOpenLog?: (model: Omit<LogTabModel, "key">) => void }) {
-  const target: WorkspaceTarget = { kind: "root", root_id: tab.rootId };
+  const target: WorkspaceTarget = rootIdTarget(tab.rootId);
+  // ADR0583: a file outside the workspace roots is read-only and has no Git or change polling.
+  const local = isLocalFileRoot(tab.rootId);
   const [file, setFile] = useState<LoadedFile | null>(() => cachedFileContent(tab.key) ?? null);
   const [loaded, setLoaded] = useState(0); // bumps when new disk content replaces the editor text
   const [state, setState] = useState<"loading" | "ready" | "failed" | "budget">(file ? "ready" : "loading");
@@ -126,7 +128,7 @@ export default function FileViewer({ tab, announce, onDirtyChange, reveal, onOpe
   useEffect(() => onBlameRequest(key => { if (key === tab.key && !blameOnRef.current) void applyBlameRef.current(true); }), [tab.key]);
   const refreshGitBase = async () => {
     const editor = view.current;
-    if (!editor) return;
+    if (!editor || local) return;
     const sequence = ++gitFile.current.sequence;
     const stale = () => sequence !== gitFile.current.sequence || view.current !== editor;
     try {
@@ -181,7 +183,7 @@ export default function FileViewer({ tab, announce, onDirtyChange, reveal, onOpe
     const current = () => alive.current && version === reads.current;
     setState("loading");
     // ADR0448: the marker taken before reading is the baseline for the periodic check.
-    const marking = pathStamps(target, [tab.relative]).then(result => result.stamps[0] ?? null, () => undefined);
+    const marking = local ? Promise.resolve(undefined) : pathStamps(target, [tab.relative]).then(result => result.stamps[0] ?? null, () => undefined);
     try {
       const next = await readWorkspaceFile(target, tab.relative, current);
       if (!next || !current()) return;
@@ -217,6 +219,7 @@ export default function FileViewer({ tab, announce, onDirtyChange, reveal, onOpe
   const checkRef = useRef(check);
   checkRef.current = check;
   useEffect(() => {
+    if (local) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
@@ -238,7 +241,7 @@ export default function FileViewer({ tab, announce, onDirtyChange, reveal, onOpe
   }, [tab.key]);
 
   const text = file?.kind === "text" ? file : null;
-  const editable = !!text && text.bytes <= FILE_WRITE_MAX_BYTES;
+  const editable = !local && !!text && text.bytes <= FILE_WRITE_MAX_BYTES;
   const showCode = !!text && !(markdown(tab.name) && mode === "preview");
   const splitMarkdown = showCode && markdown(tab.name) && mode === "split";
   const formatCode = async (quiet = false): Promise<string | null> => {
@@ -521,7 +524,7 @@ export default function FileViewer({ tab, announce, onDirtyChange, reveal, onOpe
     </Modal> : null}
     <div className="file-viewer-body">
       {state === "loading" && !file ? <p className="field-hint workbench-empty-hint" role="status">{t("正在读取文件…")}</p>
-        : state === "failed" && !file ? <Notice tone="warning">{t("文件读取失败，可能已被移动或删除。")}<button type="button" className="text-button retry-link" onClick={() => void load()}><Icon name="refresh" />{t("重试")}</button></Notice>
+        : state === "failed" && !file ? <><Notice tone="warning">{t("文件读取失败，可能已被移动或删除。")}<button type="button" className="text-button retry-link" onClick={() => void load()}><Icon name="refresh" />{t("重试")}</button></Notice><div className="file-viewer-actions">{openActions}</div></>
         : state === "budget" ? <Notice tone="warning">{t("已打开的文件内容超过 16MB，请先关闭一些文件标签。")}</Notice>
         : !file ? null
         : file.kind === "too_large" ? <LargeFileViewer target={target} relative={tab.relative} sizeLabel={sizeLabel(file.size)} openActions={openActions} />

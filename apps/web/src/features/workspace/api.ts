@@ -31,7 +31,7 @@ export type ExternalTerminal = {
   id: string; tool: ToolKind; working_directory?: string | null; linked_session_id?: string | null;
 };
 export type WorkspaceList = { terminals: EmbeddedTerminal[]; external_terminals?: ExternalTerminal[] | null };
-export type WorkspaceTarget = { kind: "session"; session_id: string; expected_directory: string } | { kind: "terminal"; terminal_id: string; host_generation: string } | { kind: "root"; root_id: string };
+export type WorkspaceTarget = { kind: "session"; session_id: string; expected_directory: string } | { kind: "terminal"; terminal_id: string; host_generation: string } | { kind: "root"; root_id: string } | { kind: "local_file"; directory: string };
 /** ADR0428: a user-added workspace root; the path is only shown locally. */
 /** ADR0440: `scratch` marks the built-in, pinned and non-removable scratch folder. */
 export type WorkspaceRoot = { id: string; path: string; added_at_ms: number; available: boolean; scratch?: boolean };
@@ -58,7 +58,12 @@ export async function listWorkspace(): Promise<WorkspaceList> {
 export const launchEmbedded = (request: LaunchRequest) => invoke<WorkspaceOperation>("workspace_launch", { request });
 export const launchEmbeddedShell = (request: ShellLaunchRequest) => invoke<WorkspaceOperation>("workspace_shell_launch", { request });
 export const queryEmbedded = (operation_id: string) => invoke<WorkspaceOperation>("workspace_operation", { request: { operation_id } });
-export const rootTarget = (root: WorkspaceRoot): WorkspaceTarget => ({ kind: "root", root_id: root.id });
+/** ADR0583: a file outside every root has a tab "root" standing for its folder; the Service only lets it be viewed. */
+const LOCAL_FILE_ROOT = "local:";
+export const localFileRoot = (directory: string): WorkspaceRoot => ({ id: `${LOCAL_FILE_ROOT}${directory}`, path: directory, added_at_ms: 0, available: true });
+export const isLocalFileRoot = (rootId: string) => rootId.startsWith(LOCAL_FILE_ROOT);
+export const rootIdTarget = (rootId: string): WorkspaceTarget => isLocalFileRoot(rootId) ? { kind: "local_file", directory: rootId.slice(LOCAL_FILE_ROOT.length) } : { kind: "root", root_id: rootId };
+export const rootTarget = (root: WorkspaceRoot): WorkspaceTarget => rootIdTarget(root.id);
 const validRoots = (value: WorkspaceRoots | null | undefined): WorkspaceRoots => {
   if (!value || !Array.isArray(value.roots) || !value.roots.every(root => root && typeof root.id === "string" && typeof root.path === "string" && typeof root.available === "boolean")) throw new Error("Invalid workspace roots");
   return value;
@@ -72,7 +77,8 @@ export const workspaceStatus = (terminal: TerminalSummary) => invoke<WorkspaceSt
 export const FILE_PAGE_SIZE = 200;
 export const listFiles = (target: WorkspaceTarget, relative_path: string, offset = 0, limit = FILE_PAGE_SIZE, options: { hide_noise?: boolean; refresh?: boolean; snapshot_id?: string } = {}) => invoke<DirectoryEntries>("workspace_files", { request: { target, relative_path, offset, limit, ...options } });
 export const openFile = (target: WorkspaceTarget, relative_path: string) => invoke<{ accepted: boolean }>("workspace_open_file", { request: { target, relative_path } });
-export const openTerminalPath = (path: string, workingDirectory?: string) => invoke<void>("workspace_open_terminal_path", { path, ...(workingDirectory ? { workingDirectory } : {}) });
+/** ADR0584: shows a path in the file manager; never opens or runs it. */
+export const revealTerminalPath = (path: string, workingDirectory?: string) => invoke<void>("workspace_reveal_terminal_path", { path, ...(workingDirectory ? { workingDirectory } : {}) });
 export const openFileWith = (target: WorkspaceTarget, relative_path: string) => invoke<{ accepted: boolean; cancelled: boolean }>("workspace_open_file_with", { request: { target, relative_path } });
 export const revealFile = (target: WorkspaceTarget, relative_path: string) => invoke<{ accepted: boolean }>("workspace_reveal_file", { request: { target, relative_path } });
 

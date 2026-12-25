@@ -9,7 +9,7 @@ import { ProjectFiles } from "./ProjectFiles";
 import { displayTerminalName, displayTerminalTool, observedTerminalSessionId, terminalUuidTarget, embeddedDisplayNames } from "./terminalRuntime";
 import { terminalKey, type EmbeddedTerminal, type WorkspaceTarget, type UuidTarget } from "./api";
 import { TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, adjustTerminalPreferences, loadTerminalPreferences, resetTerminalDisplayPreferences, saveTerminalPreferences, type TerminalPreferences } from "./terminalPreferences";
-import { terminalShortcut, type TerminalFileLinkHandler, type TerminalRecordReader } from "./terminalActions";
+import { terminalShortcut, type TerminalLinkHandler, type TerminalRecordReader } from "./terminalActions";
 import { shortcutLabel, shortcutPlatform, useShortcutOverrides } from "../shortcuts/shortcuts";
 import { TerminalNotepad, type NotepadPosition } from "./TerminalNotepad";
 import { CLOSED_TRANSLATION, useNotepadTranslations } from "./notepadTranslation";
@@ -32,11 +32,11 @@ export function HidePanelButton({ onHide }: { onHide?: () => void }) {
   return <button type="button" className="icon-button workbench-hide-bottom" aria-label={t("隐藏终端区")} title={key ? `${t("隐藏终端区")}（${key}）` : t("隐藏终端区")} onClick={onHide}><Icon name="minus" /></button>;
 }
 
-export function TerminalWorkspace({ platform, entry, entries, associationAvailable = true, suspended = false, visible = true, selection, online, sessions, onConfigSwitch, onOpenRecord, onEndRequest, onFileLink, onReadRecord, onSendToAi, refresh, announce, handoffNotice, onHidePanel }: {
+export function TerminalWorkspace({ platform, entry, entries, associationAvailable = true, suspended = false, visible = true, selection, online, sessions, onConfigSwitch, onOpenRecord, onEndRequest, onLink, onReadRecord, onSendToAi, refresh, announce, handoffNotice, onHidePanel }: {
   /** ADR0358: optional notice offering to close the window a continuation started from. */
   handoffNotice?: ReactNode;
   platform: Platform; entry: EmbeddedTerminal; entries: EmbeddedTerminal[]; selection: number; sessions: SessionSummary[];
-  online: boolean; visible?: boolean; onHidePanel?: () => void; suspended?: boolean; associationAvailable?: boolean; onConfigSwitch: (trigger: HTMLButtonElement) => void; onOpenRecord: (request: TerminalRecordRequest) => void; onEndRequest: (ended: EmbeddedTerminal, next: EmbeddedTerminal | null, exited: boolean) => void; onFileLink?: TerminalFileLinkHandler; onReadRecord?: TerminalRecordReader; onSendToAi?: (text: string) => void; refresh: () => void | Promise<unknown>; announce: (text: string) => void;
+  online: boolean; visible?: boolean; onHidePanel?: () => void; suspended?: boolean; associationAvailable?: boolean; onConfigSwitch: (trigger: HTMLButtonElement) => void; onOpenRecord: (request: TerminalRecordRequest) => void; onEndRequest: (ended: EmbeddedTerminal, next: EmbeddedTerminal | null, exited: boolean) => void; onLink?: TerminalLinkHandler; onReadRecord?: TerminalRecordReader; onSendToAi?: (text: string) => void; refresh: () => void | Promise<unknown>; announce: (text: string) => void;
 }) {
   const root = useRef<HTMLElement>(null);
   const controlsMenu = useRef<HTMLDetailsElement>(null);
@@ -242,7 +242,7 @@ export function TerminalWorkspace({ platform, entry, entries, associationAvailab
                 </select>
                 <button type="button" className="icon-button" aria-label={t("关闭右侧终端栏")} title={t("关闭右侧终端栏")} onClick={() => setSplit(current => ({ ...current, secondaryKey: null, focused: "primary" }))}><Icon name="close" /></button>
               </div> : null}
-              <TerminalView platform={platform} terminal={row.terminal} shellFirst={row.shell_first === true} aiTool={row.tool === "claude" || row.tool === "codex" || row.tool === "pi" || row.tool === "antigravity"} active={isShown} interactive={!suspended && !preferencesOpen && isFocused} focusRequest={isPrimary ? focusRequest : 0} searchRequest={searchRequest.key === rowKey ? searchRequest.value : 0} preferences={preferences} onEnded={isPrimary && !suspended ? promptExit : undefined} onForegroundChange={isShown ? refresh : undefined} onFileLink={onFileLink} onReadRecord={onReadRecord} onSendToAi={onSendToAi} />
+              <TerminalView platform={platform} terminal={row.terminal} shellFirst={row.shell_first === true} aiTool={row.tool === "claude" || row.tool === "codex" || row.tool === "pi" || row.tool === "antigravity"} active={isShown} interactive={!suspended && !preferencesOpen && isFocused} focusRequest={isPrimary ? focusRequest : 0} searchRequest={searchRequest.key === rowKey ? searchRequest.value : 0} preferences={preferences} onEnded={isPrimary && !suspended ? promptExit : undefined} onForegroundChange={isShown ? refresh : undefined} onLink={onLink} onReadRecord={onReadRecord} onSendToAi={onSendToAi} />
             </div>;
           })}
         </Suspense>

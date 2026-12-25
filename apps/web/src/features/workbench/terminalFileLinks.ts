@@ -49,3 +49,21 @@ export function rootFileForLink<T extends RootCandidate>(roots: readonly T[], wo
   }
   return best && { root: best.root, relative: best.relative };
 }
+
+/** ADR0583: folder and name of a file link that lies outside every root, or null when it is not one safe path. */
+export function splitLocalFile(workingDirectory: string, linkPath: string): { directory: string; name: string } | null {
+  const absolute = /^(?:~[\\/]|\/(?!\/)|[A-Za-z]:[\\/])/.test(linkPath);
+  if (!absolute && (!workingDirectory || /^[\\/]|:/.test(linkPath))) return null;
+  const path = absolute ? linkPath : `${workingDirectory.replace(/[\\/]+$/, "")}/${linkPath}`;
+  const windows = windowsLike(path) || path.startsWith("~\\");
+  const cut = Math.max(path.lastIndexOf("/"), windows ? path.lastIndexOf("\\") : -1);
+  const name = path.slice(cut + 1);
+  if (cut < 0 || !name || path.split(windows ? /[\\/]/ : "/").some(part => part === "." || part === "..")) return null;
+  const directory = path.slice(0, cut);
+  return { directory: directory === "" ? "/" : /^(?:~|[A-Za-z]:)$/.test(directory) ? path.slice(0, cut + 1) : directory, name };
+}
+
+/** ADR0583: files of a root listing whose path ends with the whole link path. */
+export function filesEndingWith(files: readonly string[], linkPath: string): string[] {
+  return files.filter(file => file === linkPath || file.endsWith(`/${linkPath}`));
+}

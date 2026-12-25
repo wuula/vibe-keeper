@@ -155,15 +155,15 @@ pub(super) async fn workspace_open_url(
 }
 
 #[tauri::command]
-pub(super) async fn workspace_open_terminal_path(
+pub(super) async fn workspace_reveal_terminal_path(
     window: tauri::WebviewWindow,
     path: String,
     working_directory: Option<String>,
 ) -> Result<(), String> {
     main_window(&window)?;
-    vibe_platform::open_terminal_path(&path, working_directory.as_deref())
+    vibe_platform::reveal_terminal_path(&path, working_directory.as_deref())
         .await
-        .map_err(|_| "terminal path could not be opened safely".to_owned())
+        .map_err(|_| "terminal path could not be shown safely".to_owned())
 }
 
 #[tauri::command]

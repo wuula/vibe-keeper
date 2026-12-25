@@ -13,7 +13,7 @@ use uuid::Uuid;
 pub const CONTINUATION_SNAPSHOT_MAX_BYTES: u64 = 16 * 1024 * 1024;
 /// Largest native record read as the source of a cross-tool import (ADR0563). Only the smaller
 /// selection made from it is ever staged.
-const CONTINUATION_SOURCE_MAX_BYTES: u64 = 64 * 1024 * 1024;
+pub const CONTINUATION_SOURCE_MAX_BYTES: u64 = 64 * 1024 * 1024;
 
 /// An owned discovery Home containing exactly one selected Claude snapshot.
 pub struct ClaudeImportSource {
@@ -190,7 +190,22 @@ pub fn stage_continuation_snapshot(
     plan: Uuid,
     bytes: &[u8],
 ) -> Result<PathBuf, PlatformError> {
-    if bytes.len() as u64 > CONTINUATION_SNAPSHOT_MAX_BYTES {
+    stage_snapshot(root, plan, bytes, CONTINUATION_SNAPSHOT_MAX_BYTES)
+}
+/// [`stage_continuation_snapshot`] for the copy of a branched conversation (ADR0582), which may be
+/// as large as the record it was cut from.
+/// # Errors
+/// Same rejections as [`stage_continuation_snapshot`].
+pub fn stage_branch_copy(root: &Path, id: Uuid, bytes: &[u8]) -> Result<PathBuf, PlatformError> {
+    stage_snapshot(root, id, bytes, CONTINUATION_SOURCE_MAX_BYTES)
+}
+fn stage_snapshot(
+    root: &Path,
+    plan: Uuid,
+    bytes: &[u8],
+    limit: u64,
+) -> Result<PathBuf, PlatformError> {
+    if bytes.len() as u64 > limit {
         return Err(unavailable());
     }
     private_directory(root)?;

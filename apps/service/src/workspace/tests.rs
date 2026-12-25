@@ -1063,7 +1063,7 @@ async fn assert_open_with_guards(
             host_generation, ..
         } => *host_generation = vibe_protocol::HostGeneration::new(),
         WorkspaceTarget::Root { root_id } => *root_id = WorkspaceRootId::new(),
-        WorkspaceTarget::Session { .. } => {}
+        WorkspaceTarget::Session { .. } | WorkspaceTarget::LocalFile { .. } => {}
     }
     assert!(state.workspace_open_file_with(outdated).await.is_err());
     {
@@ -2497,6 +2497,52 @@ async fn workspace_read_file_serves_root_files_in_chunks_and_refuses_other_targe
         dispatch(&request, None, &server.state).await,
         Response::Failure(_)
     ));
+}
+
+#[tokio::test]
+async fn local_file_targets_only_view_one_regular_file() {
+    let temporary = tempfile::tempdir().unwrap();
+    let server = roots_server(&temporary, "workspace-local-file").await;
+    let outside = temporary.path().join("outside");
+    std::fs::create_dir_all(outside.join("sub")).unwrap();
+    std::fs::write(outside.join("note.md"), "# hi").unwrap();
+    std::fs::write(outside.join("sub/deep.md"), "deep").unwrap();
+    let state = &server.state;
+    let target = WorkspaceTarget::LocalFile {
+        directory: outside.clone(),
+    };
+    let read = |name: &str| vibe_protocol::WorkspaceReadFileRequest {
+        target: target.clone(),
+        relative_path: name.into(),
+        offset: None,
+        snapshot_id: None,
+    };
+    let chunk = state.workspace_read_file(read("note.md")).await.unwrap();
+    assert_eq!(chunk.size, 4);
+    assert!(
+        state
+            .workspace_file_stat(vibe_protocol::WorkspaceFileStatRequest {
+                target: target.clone(),
+                relative_path: "note.md".into(),
+            })
+            .await
+            .is_ok()
+    );
+    for name in ["", "sub", "sub/deep.md", "../outside/note.md", "missing.md"] {
+        assert!(
+            state.workspace_read_file(read(name)).await.is_err(),
+            "{name}"
+        );
+    }
+    let mut relative = read("note.md");
+    relative.target = WorkspaceTarget::LocalFile {
+        directory: "outside".into(),
+    };
+    assert!(state.workspace_read_file(relative).await.is_err());
+    // Listing, editing, Git and terminals all resolve through these and stay closed.
+    assert!(state.workspace_file_root(&target).await.is_err());
+    assert!(state.root_file_path(&target, "note.md").await.is_err());
+    assert!(state.workspace_target(&target).await.is_err());
 }
 
 #[tokio::test]

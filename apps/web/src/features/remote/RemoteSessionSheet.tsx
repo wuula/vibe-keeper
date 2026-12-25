@@ -15,6 +15,7 @@ export function RemoteSessionSheet({
   onClose,
   onUpdated,
   onNewSameDirectory,
+  onOpenPast,
   announce,
 }: {
   session: RemoteSession;
@@ -22,6 +23,7 @@ export function RemoteSessionSheet({
   onClose: () => void;
   onUpdated: () => void | Promise<unknown>;
   onNewSameDirectory: (session: RemoteSession) => void;
+  onOpenPast?: (directory: string) => void;
   announce: Announce;
 }) {
   const [guardBusy, setGuardBusy] = useState(false);
@@ -172,6 +174,21 @@ export function RemoteSessionSheet({
             <Icon name="plus" />
             <span className="remote-sheet-action-label">{t("新建同目录会话")}</span>
           </button>
+
+          {onOpenPast && session.working_directory ? (
+            <button
+              type="button"
+              className="remote-sheet-action"
+              disabled={busy}
+              onClick={() => {
+                onClose();
+                onOpenPast(session.working_directory);
+              }}
+            >
+              <Icon name="history" />
+              <span className="remote-sheet-action-label">{t("此项目的历史")}</span>
+            </button>
+          ) : null}
 
           {showSwitch ? (
             <RemoteSwitchToBuiltIn

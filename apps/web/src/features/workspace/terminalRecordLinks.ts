@@ -92,7 +92,7 @@ export function terminalRecordLinkProvider(terminal: Terminal, options: {
           return target ? [{
             text: item.text,
             range: { start: { x: item.start, y: lineNumber }, end: { x: item.end, y: lineNumber } },
-            activate: event => options.activate(event, target),
+            activate: event => options.activate(event, target.kind === "url" ? { ...target, shown: item.text } : target),
             hover: () => options.hover(true),
             leave: () => options.hover(false),
           }] : [];

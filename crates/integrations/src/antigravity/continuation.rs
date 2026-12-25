@@ -31,7 +31,16 @@ pub fn agy_continuation_record(path: &Path) -> Result<Vec<u8>, AgyError> {
     if bytes.is_empty() || !bytes.ends_with(b"\n") {
         return Err(AgyError::Unreadable);
     }
-    Ok(bytes)
+    // ADR0582: a branched conversation keeps its first steps in the source's transcript only.
+    let mut complete = super::branch::inherited_lines(path, &bytes);
+    if complete.is_empty() {
+        return Ok(bytes);
+    }
+    complete.append(&mut bytes);
+    if complete.len() as u64 > MAX_TRANSCRIPT_BYTES {
+        return Err(AgyError::TooLarge);
+    }
+    Ok(complete)
 }
 
 /// Fingerprint of the transcript of `conversation_id`: its path and exact bytes.

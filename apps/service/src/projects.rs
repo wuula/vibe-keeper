@@ -389,7 +389,7 @@ impl ServiceState {
     }
 
     /// Resolves the device-scoped receipt; unknown stays query-only and is never retried.
-    fn record_launch_outcome(
+    pub(super) fn record_launch_outcome(
         &self,
         operation_id: vibe_protocol::OperationId,
         outcome: Result<
@@ -608,6 +608,8 @@ impl ServiceState {
                     "conversation.launch"
                         | "conversation.open_terminal"
                         | super::conversation_switch::SWITCH_METHOD
+                        | super::past_sessions::RESUME_METHOD
+                        | super::branching::BRANCH_METHOD
                 ) && receipt.target_id.starts_with(&owner_prefix(Some(owner))) =>
             {
                 Some(receipt)

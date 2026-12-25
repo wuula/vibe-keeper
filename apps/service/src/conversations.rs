@@ -948,7 +948,9 @@ impl ServiceState {
         &self,
         request: ConversationReadRequest,
     ) -> Result<ConversationReadResult, ApiError> {
-        let mut result = self.read_conversation_inner(request).await?;
+        let session_id = request.session_id.clone();
+        let result = self.read_conversation_inner(request).await;
+        let mut result = self.with_branch_copy(&session_id, result)?;
         self.project_guard_states(std::slice::from_mut(&mut result.conversation));
         Ok(result)
     }

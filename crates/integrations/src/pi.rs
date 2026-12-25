@@ -279,7 +279,7 @@ pub(crate) fn bounded_text(text: &str, limit: usize) -> String {
 }
 
 /// User text is a string or text blocks; assistant text is its text blocks only.
-fn message_text(message: &Value) -> String {
+pub(crate) fn message_text(message: &Value) -> String {
     match &message["content"] {
         Value::String(text) => text.clone(),
         Value::Array(blocks) => blocks
@@ -520,6 +520,49 @@ fn transcript(
         history,
         error_detail,
     })
+}
+
+/// ADR0582: a private copy of the current branch that ends with the turn of the reply `message`.
+/// # Errors
+/// Rejects unreadable or mismatched files, unknown replies and unfinished turns.
+pub fn pi_branch_record(
+    file: &PiSessionFile,
+    message: &str,
+    snapshot: Uuid,
+) -> Result<crate::BranchRecord, crate::BranchError> {
+    use crate::BranchError as E;
+    let metadata = fs::symlink_metadata(&file.path).map_err(|_| E::Unavailable)?;
+    if !metadata.is_file() || metadata.len() > MAX_SESSION_BYTES {
+        return Err(E::Unavailable);
+    }
+    let bytes = fs::read(&file.path).map_err(|_| E::Unavailable)?;
+    let records = parse_records(&bytes).map_err(|_| E::Unavailable)?;
+    if records.header["id"]
+        .as_str()
+        .and_then(|id| Uuid::parse_str(id).ok())
+        != Some(file.session_id)
+    {
+        return Err(E::Unavailable);
+    }
+    crate::branch::pi_branch(
+        &records.header,
+        &current_branch(&records),
+        message,
+        snapshot,
+    )
+}
+
+/// Visible messages of a private pi copy, shown until pi has written its own record (ADR0582).
+#[must_use]
+pub fn pi_branch_history(bytes: &[u8]) -> ConversationHistory {
+    parse_records(bytes).map_or_else(
+        |_| ConversationHistory::default(),
+        |records| {
+            let (mut history, _, _) = branch_history(&current_branch(&records));
+            bound_history(&mut history);
+            history
+        },
+    )
 }
 
 /// One page of the current branch, newest last (ADR0396). `before` is the id of the oldest

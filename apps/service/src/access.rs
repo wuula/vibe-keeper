@@ -260,6 +260,112 @@ impl RemoteConversationSource for ServiceRemoteConversationSource {
             .map_err(|error| remote_conversation_error(&error))
     }
 
+    async fn past_sessions(
+        &self,
+        query: vibe_remote::RemotePastSessionQuery,
+    ) -> Result<vibe_remote::RemotePastSessionList, RemoteConversationError> {
+        self.state()?
+            .past_sessions(query)
+            .await
+            .map_err(|error| remote_conversation_error(&error))
+    }
+    async fn read_past_session(
+        &self,
+        session_id: vibe_protocol::ToolSessionId,
+    ) -> Result<vibe_remote::RemotePastSessionRead, RemoteConversationError> {
+        self.state()?
+            .read_past_session(session_id)
+            .await
+            .map_err(|error| remote_conversation_error(&error))
+    }
+    async fn resume_past_session(
+        &self,
+        device_id: uuid::Uuid,
+        session_id: vibe_protocol::ToolSessionId,
+        request: vibe_remote::RemotePastSessionResumeRequest,
+    ) -> Result<vibe_protocol::ConversationLaunchStatus, RemoteConversationError> {
+        self.state()?
+            .resume_past_session(session_id, request.operation_id, device_id)
+            .await
+            .map_err(|error| remote_conversation_error(&error))
+    }
+    async fn branch_session(
+        &self,
+        device_id: uuid::Uuid,
+        session_id: vibe_protocol::ToolSessionId,
+        request: vibe_remote::RemoteSessionBranchRequest,
+    ) -> Result<vibe_protocol::ConversationLaunchStatus, RemoteConversationError> {
+        self.state()?
+            .branch_conversation(
+                session_id,
+                request.message_id,
+                request.operation_id,
+                device_id,
+            )
+            .await
+            .map_err(|error| remote_conversation_error(&error))
+    }
+
+    async fn model_configs(
+        &self,
+    ) -> Result<vibe_protocol::ModelConfigList, RemoteConversationError> {
+        self.state()?
+            .list_model_configs()
+            .map_err(|error| remote_conversation_error(&error))
+    }
+    async fn preview_model_config(
+        &self,
+        request: vibe_protocol::ModelConfigPreviewRequest,
+    ) -> Result<vibe_protocol::ModelConfigContent, RemoteConversationError> {
+        self.state()?;
+        crate::model_configs::preview(&request).map_err(|error| remote_conversation_error(&error))
+    }
+    async fn read_model_config(
+        &self,
+        config_id: uuid::Uuid,
+    ) -> Result<vibe_protocol::ModelConfigDetail, RemoteConversationError> {
+        self.state()?
+            .read_model_config(config_id)
+            .await
+            .map_err(|error| remote_conversation_error(&error))
+    }
+    async fn save_model_config(
+        &self,
+        request: vibe_protocol::ModelConfigSaveRequest,
+    ) -> Result<vibe_protocol::ModelConfigDetail, RemoteConversationError> {
+        self.state()?
+            .save_model_config(request)
+            .await
+            .map_err(|error| remote_conversation_error(&error))
+    }
+    async fn remove_model_config(
+        &self,
+        config_id: uuid::Uuid,
+        request: vibe_remote::RemoteModelConfigTarget,
+    ) -> Result<vibe_protocol::ModelConfigList, RemoteConversationError> {
+        self.state()?
+            .remove_model_config(vibe_protocol::ModelConfigRemoveRequest {
+                config_id,
+                expected_revision: request.expected_revision,
+            })
+            .await
+            .map_err(|error| remote_conversation_error(&error))
+    }
+    async fn diagnose_model_config(
+        &self,
+        config_id: uuid::Uuid,
+        request: vibe_remote::RemoteModelConfigTarget,
+    ) -> Result<vibe_protocol::ModelConfigDiagnosticResult, RemoteConversationError> {
+        self.state()?
+            .diagnose_model_config(vibe_protocol::ModelConfigDiagnosticRequest {
+                config_id,
+                expected_revision: request.expected_revision,
+                network: vibe_protocol::DiagnosticNetwork::Direct {},
+            })
+            .await
+            .map_err(|error| remote_conversation_error(&error))
+    }
+
     async fn stop(
         &self,
         device_id: uuid::Uuid,

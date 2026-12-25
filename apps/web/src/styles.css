@@ -409,6 +409,14 @@ label.settings-row { cursor:pointer; }
 .remote-chat-switch .remote-switch { margin-top: 0; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
 .remote-chat-switch .remote-switch-result { font-size: var(--font-xs); }
 .remote-chat-loading { margin:auto; }
+.remote-past-heading { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
+.remote-past-more { display:block; min-height:36px; padding:4px 10px; font-size:var(--font-sm); }
+.remote-past > .remote-history-more { display:block; margin:12px auto; }
+.remote-past-reader .remote-chat-title small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.remote-past-resume { display:flex; align-items:center; gap:12px; flex:none; }
+.remote-past-resume p { flex:1; min-width:0; margin:0; font-size:var(--font-xs); line-height:1.45; color:var(--text-muted); }
+.remote-past-resume .button { flex:none; }
+.remote-past-resume > .button:only-child { flex:1; }
 .chat-bubble { max-width: 86%; padding:12px 14px 6px; border-radius:var(--radius-xl); font-size:var(--font-base); line-height: 1.85; }
 .chat-bubble.user { align-self: flex-end; border: 1px solid transparent; border-bottom-right-radius: 6px; background: var(--accent-subtle); }
 .chat-bubble.assistant { align-self: flex-start; border: 1px solid var(--border); border-bottom-left-radius: 6px; background: var(--bg-subtle); }
@@ -417,6 +425,8 @@ label.settings-row { cursor:pointer; }
 .message-time { display: block; color: var(--text-muted); font-size:var(--font-xs); line-height: 1.5; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .message > .message-time { margin-top:8px; }
 .chat-bubble-meta .icon-button { width: 26px; height: 26px; }
+.remote-branch-button { touch-action:manipulation; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+.remote-branch-hint { width:260px; pointer-events:none; }
 .chat-bubble-actions { display: flex; align-items: center; gap:2px; margin-left:auto; }
 .chat-bubble.pending { border-style: dashed; opacity: .8; }
 .remote-interactions { min-width: 0; width: 100%; }
@@ -857,6 +867,10 @@ label.settings-row { cursor:pointer; }
 .config-key-input { display:flex; align-items:center; gap:10px; min-width:0; }
 .config-key-input input { flex:1; min-width:0; }
 .config-key-input button { flex-shrink:0; }
+.remote-config-add { justify-self:start; align-self:flex-start; min-height:32px; padding-left:0; }
+.model-config-form .new-session-field { display:grid; gap:8px; font-size:var(--font-sm); }
+.remote-model-configs .model-config-list li { flex-wrap:wrap; }
+.remote-model-configs .model-config-actions { flex-direction:row; flex-basis:100%; justify-content:flex-end; gap:8px; }
 .config-file-caption { display:flex; align-items:center; justify-content:space-between; font:var(--font-sm) var(--mono); color:var(--text-muted); }
 .config-file-caption code { color:var(--accent); }
 .config-advanced-fields textarea { min-height:310px; resize:vertical; line-height:1.7; font-size:var(--font-sm); tab-size:2; overflow:auto; white-space:pre; }

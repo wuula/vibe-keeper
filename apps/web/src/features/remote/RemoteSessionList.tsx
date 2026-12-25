@@ -12,6 +12,7 @@ import { SessionProjectGroup } from "../sessions/SessionProjectGroup";
 import { SessionTime } from "../../components/SessionTime";
 import { RemoteSessionSheet } from "./RemoteSessionSheet";
 import { RemotePushToggle } from "./RemotePush";
+import { RemoteModelConfigsDialog } from "./RemoteModelConfigs";
 import { RemoteConnectionDiagnostics } from "../access/ConnectionDiagnostics";
 import type { PendingRemoteLaunch } from "./remotePendingLaunch";
 import { translate as t, translateCount as tCount } from "../../i18n";
@@ -21,7 +22,7 @@ export function remoteSessionTitle(session: RemoteSession): string {
   return session.display_name || session.working_directory.split(/[\\/]/).filter(Boolean).at(-1) || session.working_directory;
 }
 
-export function RemoteSessionList({ sessions, pendingLaunches = [], onDismissPendingLaunch, onOpenPendingLaunch, filter, onFilter, unread, open, discoveryFailed, createAction, onRefresh, onUpdated, onLogout, logoutBusy = false, onNewSameDirectory, announce }: {
+export function RemoteSessionList({ sessions, pendingLaunches = [], onDismissPendingLaunch, onOpenPendingLaunch, filter, onFilter, unread, open, discoveryFailed, createAction, onRefresh, onUpdated, onLogout, logoutBusy = false, onNewSameDirectory, onOpenPast, announce }: {
   createAction?: ReactNode;
   sessions: RemoteSession[];
   pendingLaunches?: PendingRemoteLaunch[];
@@ -34,12 +35,15 @@ export function RemoteSessionList({ sessions, pendingLaunches = [], onDismissPen
   onLogout?: () => void;
   logoutBusy?: boolean;
   onNewSameDirectory?: (session: RemoteSession) => void;
+  /** ADR0581: past conversations of every project, or only of `directory`. */
+  onOpenPast?: (directory?: string) => void;
   announce?: Announce;
 }) {
   const filtersId = useId();
   const filtersActive = filter.query.trim() !== "" || filter.tool !== "all" || filter.status !== "all";
   const [filtersOpen, setFiltersOpen] = useState(filtersActive);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [configsOpen, setConfigsOpen] = useState(false);
   const [sheetSessionId, setSheetSessionId] = useState<string | null>(null);
   const sheetSession = sheetSessionId ? sessions.find((row) => row.session_id === sheetSessionId) ?? null : null;
   useEffect(() => {
@@ -250,8 +254,10 @@ export function RemoteSessionList({ sessions, pendingLaunches = [], onDismissPen
       onClose={() => setSheetSessionId(null)}
       onUpdated={onUpdated ?? (() => undefined)}
       onNewSameDirectory={(target) => onNewSameDirectory?.(target)}
+      onOpenPast={onOpenPast}
       announce={announce ?? (() => undefined)}
     /> : null}
+    {configsOpen ? <RemoteModelConfigsDialog onClose={() => setConfigsOpen(false)} /> : null}
     {moreOpen ? createPortal(
       <div
         className="remote-sheet-backdrop"
@@ -269,6 +275,14 @@ export function RemoteSessionList({ sessions, pendingLaunches = [], onDismissPen
             <IconButton icon="close" label={t("关闭")} onClick={() => setMoreOpen(false)} />
           </header>
           <div className="remote-sheet-actions">
+            {onOpenPast ? <button type="button" className="remote-sheet-action" onClick={() => { setMoreOpen(false); onOpenPast(); }}>
+              <Icon name="history" />
+              <span className="remote-sheet-action-label">{t("历史对话")}</span>
+            </button> : null}
+            <button type="button" className="remote-sheet-action" onClick={() => { setMoreOpen(false); setConfigsOpen(true); }}>
+              <Icon name="access" />
+              <span className="remote-sheet-action-label">{t("模型配置")}</span>
+            </button>
             <RemotePushToggle variant="sheet" />
             <RemoteConnectionDiagnostics variant="sheet" />
             {onLogout ? <>

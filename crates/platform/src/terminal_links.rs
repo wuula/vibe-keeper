@@ -176,7 +176,7 @@ fn resolve_terminal_path_with_home(
     Ok(canonical)
 }
 
-/// Validates and resolves an explicitly confirmed terminal local path (regular file or directory).
+/// Validates and resolves an explicitly clicked terminal local path (regular file or directory).
 ///
 /// Accepts relative paths within `working_directory`, `~/...` home-relative paths, and local
 /// absolute paths. Rejects traversal segments, control characters, UNC network paths and missing
@@ -191,48 +191,16 @@ pub fn resolve_terminal_path(
     resolve_terminal_path_with_home(value, working_directory, home.as_deref())
 }
 
-fn open_terminal_path_command(path: &Path) -> tokio::process::Command {
-    #[cfg(target_os = "macos")]
-    {
-        let mut command = tokio::process::Command::new("/usr/bin/open");
-        command.arg("--").arg(path);
-        command
-    }
-    #[cfg(target_os = "windows")]
-    {
-        let mut command = tokio::process::Command::new("powershell.exe");
-        command.args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "$ErrorActionPreference='Stop'; Invoke-Item -LiteralPath $env:VIBE_TERMINAL_PATH",
-        ]);
-        command.env("VIBE_TERMINAL_PATH", path);
-        crate::configure_background_tokio_command(&mut command);
-        command
-    }
-}
-
-/// Opens a validated local file or directory with the system default handler, never a shell command.
+/// Shows a validated local file or directory in the file manager. The target itself is never opened,
+/// so an application bundle or script named by terminal output cannot be started this way.
 /// # Errors
 /// Returns unavailable if validation fails or bounded system submission does not succeed.
-pub async fn open_terminal_path(
+pub async fn reveal_terminal_path(
     value: &str,
     working_directory: Option<&str>,
 ) -> Result<(), PlatformError> {
     let resolved = resolve_terminal_path(value, working_directory)?;
-    let mut command = open_terminal_path_command(&resolved);
-    command
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .kill_on_drop(true);
-    match tokio::time::timeout(std::time::Duration::from_secs(10), command.status()).await {
-        Ok(Ok(status)) if status.success() => Ok(()),
-        _ => Err(PlatformError::unavailable(
-            "default application could not open the terminal path",
-        )),
-    }
+    crate::reveal_workspace_file(&resolved).await
 }
 
 #[cfg(test)]
@@ -361,15 +329,6 @@ mod tests {
                     .success()
             );
             assert!(resolve_terminal_path_with_home("pipe", Some(wd), Some(&home_root)).is_err());
-
-            let command = open_terminal_path_command(&subdir);
-            let args: Vec<_> = command
-                .as_std()
-                .get_args()
-                .map(|arg| arg.to_string_lossy().into_owned())
-                .collect();
-            assert_eq!(command.as_std().get_program(), "/usr/bin/open");
-            assert_eq!(args, ["--", subdir.to_str().unwrap()]);
         }
     }
 }

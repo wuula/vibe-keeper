@@ -9,9 +9,10 @@ mod macos_process_identity;
 #[cfg(all(test, target_os = "macos"))]
 mod process_identity_tests;
 pub use continuation_files::{
-    ClaudeImportSource, continuation_record_fingerprint, continuation_snapshots,
-    discard_continuation_snapshot, read_continuation_record, read_continuation_source,
-    stage_claude_import_source, stage_continuation_snapshot,
+    CONTINUATION_SOURCE_MAX_BYTES, ClaudeImportSource, continuation_record_fingerprint,
+    continuation_snapshots, discard_continuation_snapshot, read_continuation_record,
+    read_continuation_source, stage_branch_copy, stage_claude_import_source,
+    stage_continuation_snapshot,
 };
 #[cfg(target_os = "macos")]
 mod completion_dock;
@@ -25,7 +26,7 @@ mod workspace_file_opener;
 mod workspace_files;
 mod workspace_format;
 pub use terminal_links::{
-    open_terminal_path, open_terminal_url, resolve_terminal_path, validated_terminal_url,
+    open_terminal_url, resolve_terminal_path, reveal_terminal_path, validated_terminal_url,
 };
 pub use workspace_entries::{
     copy_workspace_entry, create_workspace_entry, move_workspace_entry,

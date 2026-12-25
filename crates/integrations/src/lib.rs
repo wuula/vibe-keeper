@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 use std::fs::Metadata;
 
 mod active_files;
+mod branch;
+pub use branch::{BranchError, BranchPoint, BranchRecord, claude_branch_history};
 mod claude;
 mod claude_native;
 pub use claude::{
@@ -25,28 +27,33 @@ mod antigravity;
 pub use antigravity::{
     AGY_HOOK_COMMAND, AGY_HOOK_EVENTS, AGY_HOOK_NAME, AGY_HOOKS_DIRECTORY, AGY_PLUGIN_MARKER,
     AGY_PLUGIN_NAME, AGY_QUESTION_EVENTS, AGY_QUESTION_FLAG, AGY_QUESTION_TOOL, AgyAnswerPlan,
-    AgyConversationMetadata, AgyError, AgyPluginState, AgyTranscript, AgyTranscriptCache,
-    AgyTranscriptFile, agy_answer_plan, agy_claude_import_evidence, agy_claude_snapshot,
-    agy_codex_import_evidence, agy_codex_snapshot, agy_continuation_fingerprint,
-    agy_continuation_record, agy_conversation_metadata, agy_conversation_title, agy_endpoint_hex,
-    agy_hooks_directory_sorts_after, agy_installed_plugin_path, agy_instance_hooks_directory,
-    agy_launch_hooks, agy_model_config_launch, agy_pi_snapshot, agy_plugin_state,
-    agy_transcript_file, agy_version, agy_workspace_trusted, find_agy_transcript_file,
-    read_agy_history_page, read_agy_question_answers, read_agy_transcript,
-    read_agy_transcript_cached, write_agy_launch_hooks, write_agy_plugin_source,
+    AgyBrancher, AgyConversationMetadata, AgyError, AgyPluginState, AgyTranscript,
+    AgyTranscriptCache, AgyTranscriptFile, agy_answer_plan, agy_branch_point,
+    agy_claude_import_evidence, agy_claude_snapshot, agy_codex_import_evidence, agy_codex_snapshot,
+    agy_continuation_fingerprint, agy_continuation_record, agy_conversation_metadata,
+    agy_conversation_title, agy_endpoint_hex, agy_hooks_directory_sorts_after,
+    agy_installed_plugin_path, agy_instance_hooks_directory, agy_launch_hooks,
+    agy_model_config_launch, agy_pi_snapshot, agy_plugin_state, agy_transcript_file, agy_version,
+    agy_workspace_trusted, find_agy_history_file, find_agy_transcript_file, read_agy_history_page,
+    read_agy_question_answers, read_agy_transcript, read_agy_transcript_cached,
+    write_agy_launch_hooks, write_agy_plugin_source,
 };
 mod codex;
+mod past_sessions;
+pub use past_sessions::{
+    PastSession, PastSessionCursor, PastSessionIndex, PastSessionPage, PastSessionQuery,
+};
 mod pi;
 mod pi_model_config;
 pub use pi::{
     PI_CONTROL_COMMAND, PI_GLOBAL_EXTENSION_FILE, PI_HOOK_COMMAND, PI_HOOK_EVENTS,
     PI_PRESENCE_DIRECTORY, PiError, PiGlobalError, PiGlobalExtensionState, PiPresenceRecord,
     PiSessionCache, PiSessionFile, PiTranscript, find_pi_session_file, install_pi_global_extension,
-    pi_continuation_fingerprint, pi_continuation_record, pi_fork_evidence, pi_global_extension,
-    pi_global_extension_path, pi_global_extension_state, pi_global_extension_with_presence,
-    pi_launch_extension, pi_launch_extension_with_presence, pi_session_file, pi_session_home,
-    pi_version, read_pi_history_page, read_pi_presence_record, read_pi_session,
-    read_pi_session_cached, read_pi_session_cwd, read_recent_pi_session,
+    pi_branch_history, pi_branch_record, pi_continuation_fingerprint, pi_continuation_record,
+    pi_fork_evidence, pi_global_extension, pi_global_extension_path, pi_global_extension_state,
+    pi_global_extension_with_presence, pi_launch_extension, pi_launch_extension_with_presence,
+    pi_session_file, pi_session_home, pi_version, read_pi_history_page, read_pi_presence_record,
+    read_pi_session, read_pi_session_cached, read_pi_session_cwd, read_recent_pi_session,
     remove_pi_global_extension, write_pi_launch_extension,
 };
 pub use pi_model_config::{PI_MODEL_PROVIDER, pi_model_config_launch};

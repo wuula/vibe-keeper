@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rootFileForLink } from "./terminalFileLinks";
+import { filesEndingWith, rootFileForLink, splitLocalFile } from "./terminalFileLinks";
 
 const root = (id: string, path: string, extra: { available?: boolean; scratch?: boolean } = {}) => ({ id, path, available: extra.available ?? true, ...(extra.scratch ? { scratch: true } : {}) });
 
@@ -40,5 +40,20 @@ describe("ADR0446 terminal file links to workspace roots", () => {
   it("refuses links that could leave the directory", () => {
     const roots = [root("a", "/w")];
     for (const link of ["/etc/hosts", "../w/x.ts", "a/../x.ts", "a//x.ts", "./x.ts", ""]) expect(rootFileForLink(roots, "/w", link)).toBeNull();
+  });
+});
+
+describe("ADR0583 bare file names", () => {
+  it("splits files outside the roots into a folder and a name", () => {
+    expect(splitLocalFile("/w", "~/Desktop/a.md")).toEqual({ directory: "~/Desktop", name: "a.md" });
+    expect(splitLocalFile("/w", "~/a.md")).toEqual({ directory: "~/", name: "a.md" });
+    expect(splitLocalFile("/w", "/a.md")).toEqual({ directory: "/", name: "a.md" });
+    expect(splitLocalFile("/w/", "x/a.md")).toEqual({ directory: "/w/x", name: "a.md" });
+    expect(splitLocalFile("C:\\w", "D:\\x\\a.md")).toEqual({ directory: "D:\\x", name: "a.md" });
+    for (const link of ["../a.md", "/w/../a.md", "//host/a.md", "\\\\host\\a.md"]) expect(splitLocalFile("/w", link)).toBeNull();
+  });
+
+  it("matches whole path segments of a listing", () => {
+    expect(filesEndingWith(["a.ts", "x/a.ts", "x/ba.ts", "x/a.ts/b"], "a.ts")).toEqual(["a.ts", "x/a.ts"]);
   });
 });

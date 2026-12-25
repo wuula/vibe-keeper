@@ -417,9 +417,24 @@ fn transcript_history(steps: &[Value]) -> (ConversationHistory, Option<String>, 
     (history, error_detail, preview)
 }
 
-/// Parsed steps of one transcript; malformed lines (e.g. a partially written last line) are
-/// skipped, but a non-empty file without any step is unreadable.
+/// The steps of one conversation as agy shows them: without rewound ones, and including those
+/// taken from the conversation it was branched from (ADR0582).
 fn read_steps(file: &AgyTranscriptFile) -> Result<Vec<Value>, AgyError> {
+    let own = read_own_steps(file);
+    if matches!(own, Err(AgyError::TooLarge)) {
+        return own;
+    }
+    let steps =
+        branch::with_inherited(file, own.as_ref().map_or_else(|_| Vec::new(), Clone::clone));
+    if steps.is_empty() {
+        return own;
+    }
+    Ok(branch::current_steps(steps))
+}
+
+/// Parsed steps written to one transcript; malformed lines (e.g. a partially written last line) are
+/// skipped, but a non-empty file without any step is unreadable.
+fn read_own_steps(file: &AgyTranscriptFile) -> Result<Vec<Value>, AgyError> {
     let metadata = fs::symlink_metadata(&file.path).map_err(|_| AgyError::Unreadable)?;
     if !metadata.is_file() {
         return Err(AgyError::Unreadable);
@@ -428,18 +443,19 @@ fn read_steps(file: &AgyTranscriptFile) -> Result<Vec<Value>, AgyError> {
         return Err(AgyError::TooLarge);
     }
     let bytes = fs::read(&file.path).map_err(|_| AgyError::Unreadable)?;
-    let mut lines = 0usize;
-    let steps = bytes
-        .split(|byte| *byte == b'\n')
-        .filter(|line| !line.iter().all(u8::is_ascii_whitespace))
-        .inspect(|_| lines += 1)
-        .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
-        .filter(|step| step.is_object() && step["step_index"].is_u64())
-        .collect::<Vec<_>>();
-    if lines > 0 && steps.is_empty() {
+    let steps = parse_steps(&bytes);
+    if steps.is_empty() && !bytes.iter().all(u8::is_ascii_whitespace) {
         return Err(AgyError::Unreadable);
     }
     Ok(steps)
+}
+
+fn parse_steps(bytes: &[u8]) -> Vec<Value> {
+    bytes
+        .split(|byte| *byte == b'\n')
+        .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
+        .filter(|step| step.is_object() && step["step_index"].is_u64())
+        .collect()
 }
 
 /// Bounded in-memory `(len, modified)` cache for agy transcript discovery reads (ADR0420).
@@ -457,19 +473,19 @@ pub fn read_agy_transcript_cached(
     file: &AgyTranscriptFile,
     cache: &mut AgyTranscriptCache,
 ) -> Result<AgyTranscript, AgyError> {
-    let metadata = fs::symlink_metadata(&file.path).map_err(|_| {
-        cache.entries.remove(&file.path);
-        AgyError::Unreadable
-    })?;
-    if !metadata.is_file() {
-        cache.entries.remove(&file.path);
-        return Err(AgyError::Unreadable);
-    }
-    if metadata.len() > MAX_TRANSCRIPT_BYTES {
-        cache.entries.remove(&file.path);
-        return Err(AgyError::TooLarge);
-    }
-    let stamp = (metadata.len(), metadata.modified().ok());
+    // A branched conversation has steps before its own transcript exists (ADR0582).
+    let stamp = match fs::symlink_metadata(&file.path) {
+        Ok(metadata) if !metadata.is_file() => {
+            cache.entries.remove(&file.path);
+            return Err(AgyError::Unreadable);
+        }
+        Ok(metadata) if metadata.len() > MAX_TRANSCRIPT_BYTES => {
+            cache.entries.remove(&file.path);
+            return Err(AgyError::TooLarge);
+        }
+        Ok(metadata) => (metadata.len(), metadata.modified().ok()),
+        Err(_) => (0, None),
+    };
     if let Some((cached_stamp, transcript)) = cache.entries.get(&file.path)
         && *cached_stamp == stamp
     {
@@ -557,6 +573,8 @@ pub fn read_agy_history_page(
     })
 }
 
+mod branch;
+pub use branch::{AgyBrancher, agy_branch_point, find_agy_history_file};
 mod continuation;
 pub use continuation::{agy_continuation_fingerprint, agy_continuation_record, agy_version};
 mod import;
@@ -578,6 +596,7 @@ pub use plugin::{
     AGY_PLUGIN_MARKER, AGY_PLUGIN_NAME, AgyPluginState, agy_installed_plugin_path,
     agy_plugin_state, write_agy_plugin_source,
 };
+pub(crate) use title::workspace_working_directory;
 pub use title::{AgyConversationMetadata, agy_conversation_metadata, agy_conversation_title};
 
 #[cfg(test)]

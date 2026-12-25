@@ -550,6 +550,17 @@ async fn apply_foreground_tools(
     }
 }
 
+fn ai_terminal_name(plan: &vibe_platform::NativeSessionLaunch) -> String {
+    format!(
+        "{} · {}",
+        plan.tool.label(),
+        plan.directory
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+    )
+}
+
 /// Builds the shell-first plan for a selected AI tool launched by the bootstrap helper.
 pub(super) fn ai_spawn_plan(
     executable: PathBuf,
@@ -1194,14 +1205,7 @@ impl ServiceState {
         &self,
         plan: vibe_platform::NativeSessionLaunch,
     ) -> Result<(TerminalSpawnPlan, String), ApiError> {
-        let label = plan.tool.label();
-        let name = format!(
-            "{label} · {}",
-            plan.directory
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-        );
+        let name = ai_terminal_name(&plan);
         if plan.tool == vibe_protocol::ToolKind::Codex && self.codex_post_prompt_trial {
             return self.post_prompt_spawn_plan(plan, name).await;
         }
@@ -1235,6 +1239,18 @@ impl ServiceState {
             None
         };
         Ok((terminal_id, session_id))
+    }
+
+    /// ADR0581: reopens a past conversation. The plan already carries the tool's own resume
+    /// arguments, so it never goes through the first-prompt start of a new session.
+    pub(super) async fn open_resumed_ai_terminal(
+        &self,
+        plan: vibe_platform::NativeSessionLaunch,
+    ) -> Result<vibe_protocol::TerminalId, vibe_protocol::ConversationLaunchError> {
+        self.ensure_built_in_capacity().await?;
+        let name = ai_terminal_name(&plan);
+        self.open_built_in_terminal(self.native_ai_spawn_plan(plan), name)
+            .await
     }
 
     /// ADR0531: a plain shell in a session's directory with that session's tool home.
@@ -1347,7 +1363,9 @@ impl ServiceState {
                 }
                 let context = match request.target {
                     WorkspaceTarget::Session { session_id, .. } => Some(session_id),
-                    WorkspaceTarget::Terminal { .. } | WorkspaceTarget::Root { .. } => None,
+                    WorkspaceTarget::Terminal { .. }
+                    | WorkspaceTarget::Root { .. }
+                    | WorkspaceTarget::LocalFile { .. } => None,
                 };
                 Ok((
                     shell_spawn_plan(directory, home, context, self.terminal_executable.clone()),
@@ -1396,6 +1414,7 @@ impl ServiceState {
                 Ok((root, metadata.tool_home))
             }
             WorkspaceTarget::Root { root_id } => Ok((self.workspace_root_path(*root_id)?, None)),
+            WorkspaceTarget::LocalFile { .. } => Err(local_file_only()),
         }
     }
 
@@ -1444,6 +1463,7 @@ impl ServiceState {
                 terminal_file_root(&record.working_directory)
             }
             WorkspaceTarget::Root { root_id } => self.workspace_root_path(*root_id),
+            WorkspaceTarget::LocalFile { .. } => Err(local_file_only()),
         }
     }
 
@@ -1614,6 +1634,28 @@ impl ServiceState {
         .map_err(|_| internal_error())?
     }
 
+    /// ADR0583: a file that may be viewed or handed to the system, but not necessarily written.
+    async fn viewable_file_path(
+        &self,
+        target: &WorkspaceTarget,
+        relative_path: &str,
+    ) -> Result<PathBuf, ApiError> {
+        let WorkspaceTarget::LocalFile { directory } = target else {
+            return self.root_file_path(target, relative_path).await;
+        };
+        local_file_path(directory, relative_path)
+    }
+
+    /// Opening, choosing an application and revealing also accept session and terminal targets.
+    async fn system_file_path(&self, request: &WorkspaceFileRequest) -> Result<PathBuf, ApiError> {
+        if let WorkspaceTarget::LocalFile { directory } = &request.target {
+            return local_file_path(directory, &request.relative_path);
+        }
+        let root = self.workspace_file_root(&request.target).await?;
+        vibe_platform::workspace_file_path(&root, &request.relative_path)
+            .map_err(platform_api_error)
+    }
+
     async fn root_file_path(
         &self,
         target: &WorkspaceTarget,
@@ -1761,7 +1803,7 @@ impl ServiceState {
         request: vibe_protocol::WorkspaceFileStatRequest,
     ) -> Result<vibe_protocol::WorkspaceFileStat, ApiError> {
         let path = self
-            .root_file_path(&request.target, &request.relative_path)
+            .viewable_file_path(&request.target, &request.relative_path)
             .await?;
         let file = tokio::task::spawn_blocking(move || file_read::read_file(&path))
             .await
@@ -1813,7 +1855,7 @@ impl ServiceState {
         request: vibe_protocol::WorkspaceReadFileWindowRequest,
     ) -> Result<vibe_protocol::WorkspaceFileWindow, ApiError> {
         let path = self
-            .root_file_path(&request.target, &request.relative_path)
+            .viewable_file_path(&request.target, &request.relative_path)
             .await?;
         let start = request.start_line;
         let max = request.max_lines;
@@ -1831,7 +1873,7 @@ impl ServiceState {
             text_search::search_pattern(&request.query, request.match_case, false, request.regex)
                 .map_err(invalid_request)?;
         let path = self
-            .root_file_path(&request.target, &request.relative_path)
+            .viewable_file_path(&request.target, &request.relative_path)
             .await?;
         let cap = usize::try_from(request.max_matches.unwrap_or(200).clamp(1, 500)).unwrap_or(200);
         tokio::task::spawn_blocking(move || {
@@ -2060,14 +2102,10 @@ impl ServiceState {
         &self,
         request: vibe_protocol::WorkspaceReadFileRequest,
     ) -> Result<vibe_protocol::WorkspaceFileChunk, ApiError> {
-        if !matches!(request.target, WorkspaceTarget::Root { .. }) {
-            return Err(invalid_request("only workspace root files can be viewed"));
-        }
-        if request.relative_path.is_empty() {
-            return Err(invalid_request("a file path is required"));
-        }
         // The root is re-verified for every chunk, not only the first.
-        let root = self.workspace_file_root(&request.target).await?;
+        let path = self
+            .viewable_file_path(&request.target, &request.relative_path)
+            .await?;
         let key = serde_json::to_string(&(&request.target, &request.relative_path))
             .map_err(|_| internal_error())?;
         let cache = std::sync::Arc::clone(&self.file_reads);
@@ -2082,8 +2120,6 @@ impl ServiceState {
         if request.offset.is_some_and(|offset| offset != 0) {
             return Err(invalid_request("a later chunk requires its snapshot"));
         }
-        let path = vibe_platform::workspace_file_path(&root, &request.relative_path)
-            .map_err(platform_api_error)?;
         let file = tokio::task::spawn_blocking(move || file_read::read_file(&path))
             .await
             .map_err(|_| internal_error())??;
@@ -2094,9 +2130,7 @@ impl ServiceState {
     }
 
     async fn workspace_open_file(&self, request: WorkspaceFileRequest) -> Result<(), ApiError> {
-        let root = self.workspace_file_root(&request.target).await?;
-        let path = vibe_platform::workspace_file_path(&root, &request.relative_path)
-            .map_err(platform_api_error)?;
+        let path = self.system_file_path(&request).await?;
         vibe_platform::open_workspace_file(&path)
             .await
             .map_err(platform_api_error)
@@ -2106,9 +2140,7 @@ impl ServiceState {
         &self,
         request: &WorkspaceFileRequest,
     ) -> Result<PathBuf, ApiError> {
-        let root = self.workspace_file_root(&request.target).await?;
-        let path = vibe_platform::workspace_file_path(&root, &request.relative_path)
-            .map_err(platform_api_error)?;
+        let path = self.system_file_path(request).await?;
         if !vibe_platform::workspace_file_openable(&path) {
             return Err(platform_api_error(
                 vibe_platform::PlatformError::unavailable("regular file is unavailable"),
@@ -2147,13 +2179,33 @@ impl ServiceState {
     }
 
     async fn workspace_reveal_file(&self, request: WorkspaceFileRequest) -> Result<(), ApiError> {
-        let root = self.workspace_file_root(&request.target).await?;
-        let path = vibe_platform::workspace_file_path(&root, &request.relative_path)
-            .map_err(platform_api_error)?;
+        let path = self.system_file_path(&request).await?;
         vibe_platform::reveal_workspace_file(&path)
             .await
             .map_err(platform_api_error)
     }
+}
+
+fn local_file_only() -> ApiError {
+    invalid_request("a local file target can only be viewed or opened")
+}
+
+/// ADR0583: resolves one regular file directly inside `directory` (absolute or `~/`).
+fn local_file_path(directory: &std::path::Path, name: &str) -> Result<PathBuf, ApiError> {
+    if name.is_empty() || name.contains('/') {
+        return Err(local_file_only());
+    }
+    let directory = directory
+        .to_str()
+        .ok_or_else(|| invalid_request("directory is not valid UTF-8"))?;
+    let root = vibe_platform::resolve_terminal_path(directory, None).map_err(platform_api_error)?;
+    let path = vibe_platform::workspace_file_path(&root, name).map_err(platform_api_error)?;
+    if !vibe_platform::workspace_file_openable(&path) {
+        return Err(platform_api_error(
+            vibe_platform::PlatformError::unavailable("regular file is unavailable"),
+        ));
+    }
+    Ok(path)
 }
 
 fn terminal_file_root(working_directory: &str) -> Result<PathBuf, ApiError> {

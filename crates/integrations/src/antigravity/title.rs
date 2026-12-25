@@ -90,7 +90,7 @@ fn file_uri_to_path(uri: &str) -> Option<PathBuf> {
     Some(candidate)
 }
 
-fn workspace_working_directory(workspace_uris: &str) -> Option<PathBuf> {
+pub(crate) fn workspace_working_directory(workspace_uris: &str) -> Option<PathBuf> {
     let uris: Vec<String> = serde_json::from_str(workspace_uris).ok()?;
     uris.iter().find_map(|uri| file_uri_to_path(uri))
 }
@@ -193,7 +193,7 @@ fn raw_summary_status(connection: &Connection, id: &str) -> Option<String> {
     decode_raw_summary_status(&raw?).map(str::to_owned)
 }
 
-fn decode_varint(bytes: &[u8], cursor: &mut usize) -> Option<u64> {
+pub(super) fn decode_varint(bytes: &[u8], cursor: &mut usize) -> Option<u64> {
     let mut value = 0u64;
     for index in 0..10 {
         let byte = *bytes.get(*cursor)?;

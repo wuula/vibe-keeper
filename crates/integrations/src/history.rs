@@ -30,6 +30,10 @@ impl HistoryCollector {
     pub(crate) fn prefer_canonical(&mut self) {
         self.has_canonical = true;
     }
+    /// The native task the last record belongs to, if a boundary proved it.
+    pub(crate) fn turn(&self) -> Option<&str> {
+        self.turn.as_deref()
+    }
     pub(crate) fn record_id(&self) -> Option<&str> {
         self.record_id.as_deref()
     }

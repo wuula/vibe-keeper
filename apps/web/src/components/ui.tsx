@@ -8,7 +8,7 @@ import antigravityLogo from "../assets/tool-logos/antigravity-light.svg";
 import piLogo from "../assets/tool-logos/pi-light.svg";
 import { BRAND_GLYPH_PATHS } from "../brand/brandGlyph";
 
-export type IconName = "bell" | "brand" | "keyboard" | "branch" | "broom" | "filter" | "pin" | "edit" | "notepad" | "translate" | "star" | "access" | "arrow" | "check" | "chevron" | "chip" | "copy" | "file" | "folder" | "folder-root" | "gear" | "grid" | "info" | "list" | "message" | "mini-window" | "main-window" | "clock" | "more" | "panel-left" | "panel-right" | "panel-top" | "panel-bottom" | "phone" | "question" | "plus" | "refresh" | "search" | "send" | "shield" | "split" | "switch" | "stop" | "terminal" | "text-file" | "eye" | "code" | "wrap" | "save" | "sparkle" | "history" | "minus" | "rows" | "format" | "annotate" | "wand" | "undo" | "close" | "trash" | "chevron-left" | "follow" | "stash-apply" | "stash-pop" | "fetch" | "pull" | "push";
+export type IconName = "bell" | "brand" | "keyboard" | "branch" | "broom" | "filter" | "pin" | "edit" | "notepad" | "translate" | "star" | "access" | "arrow" | "check" | "chevron" | "chip" | "copy" | "file" | "folder" | "folder-root" | "gear" | "grid" | "info" | "list" | "message" | "mini-window" | "main-window" | "clock" | "more" | "panel-left" | "panel-right" | "panel-top" | "panel-bottom" | "phone" | "question" | "plus" | "refresh" | "search" | "send" | "shield" | "split" | "switch" | "stop" | "terminal" | "text-file" | "eye" | "code" | "wrap" | "save" | "sparkle" | "history" | "minus" | "rows" | "format" | "annotate" | "wand" | "undo" | "close" | "trash" | "chevron-left" | "follow" | "image" | "stash-apply" | "stash-pop" | "fetch" | "pull" | "push";
 
 const iconPaths: Record<IconName, ReactNode> = {
   // ADR0536: the same mark as the app icon, read from the shared brand glyph.
@@ -76,6 +76,8 @@ const iconPaths: Record<IconName, ReactNode> = {
   trash: <><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /><path d="M10 11v6M14 11v6" /></>,
   "chevron-left": <path d="m15 5-7 7 7 7" />,
   follow: <><path d="M12 4v11m-5-5 5 5 5-5" /><path d="M5 20h14" /></>,
+  // ADR0580: attach images on the phone composer.
+  image: <><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="8.5" cy="9.500" r="1.5" /><path d="m4 18 5.5-5 3.5 3 3-2.500 4.500 4" /></>,
   "stash-apply": <><path d="M12 3v11m-4-4 4 4 4-4" /><path d="M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" /></>,
   "stash-pop": <><path d="M12 14V3M8 7l4-4 4 4" /><path d="M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" /></>,
   fetch: <><path d="M7 17.5A4.5 4.5 0 0 1 6.6 8.5 6 6 0 0 1 18 9a4 4 0 0 1 .5 8" /><path d="M12 11v9m-3-3 3 3 3-3" /></>,

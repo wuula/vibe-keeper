@@ -329,7 +329,9 @@ impl ServiceState {
         Some(self.agy_home().ok()?.join("presence"))
     }
 
-    async fn agy_presence_owners(&self) -> Option<super::conversations::PresenceLockOwners> {
+    pub(super) async fn agy_presence_owners(
+        &self,
+    ) -> Option<super::conversations::PresenceLockOwners> {
         let directory = self.agy_presence_dir()?;
         let owners = tokio::task::spawn_blocking(move || vibe_platform::lock_owners(&directory))
             .await
@@ -1300,7 +1302,7 @@ impl ServiceState {
             let discovery = std::sync::Arc::clone(&self.native_discovery);
             let (meta, transcript) = tokio::task::spawn_blocking(move || {
                 let meta = vibe_integrations::agy_conversation_metadata(&scan_home, id);
-                let transcript = vibe_integrations::find_agy_transcript_file(&scan_home, id)
+                let transcript = vibe_integrations::find_agy_history_file(&scan_home, id)
                     .and_then(|file| discovery.read_agy_transcript(&file).ok());
                 (meta, transcript)
             })
@@ -1478,7 +1480,7 @@ impl ServiceState {
         let live = self.live_agy_session(id).await.map(|live| live.file);
         tokio::task::spawn_blocking(move || {
             let file = live
-                .or_else(|| vibe_integrations::find_agy_transcript_file(&home, id))
+                .or_else(|| vibe_integrations::find_agy_history_file(&home, id))
                 .ok_or(vibe_integrations::HistoryPageError::Unavailable)?;
             vibe_integrations::read_agy_history_page(&file, before.as_deref(), 50)
         })
@@ -1510,7 +1512,7 @@ impl ServiceState {
         } else {
             let lookup = home.clone();
             tokio::task::spawn_blocking(move || {
-                vibe_integrations::find_agy_transcript_file(&lookup, id)
+                vibe_integrations::find_agy_history_file(&lookup, id)
             })
             .await
             .map_err(|_| internal_error())?

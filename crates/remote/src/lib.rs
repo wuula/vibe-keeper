@@ -13,11 +13,13 @@ pub use contract::{
     RemoteCompactState, RemoteConversationRead, RemoteDeviceResponse, RemoteDeviceState,
     RemoteErrorBody, RemoteErrorResponse, RemoteFileChunk, RemoteFileKind, RemoteFileLocateRequest,
     RemoteFileLocation, RemoteFileView, RemoteImageMessageRequest, RemoteInputAcknowledgement,
-    RemoteInputAcknowledgementKind, RemoteReadyKind, RemoteSessionCloseRequest,
-    RemoteSessionCloseResult, RemoteSessionCompactRequest, RemoteSessionCompactResult,
-    RemoteSessionGuardRequest, RemoteSessionGuardResult, RemoteSessionMessageRequest,
-    RemoteSessionStopRequest, RemoteSessionSwitchRequest, RemoteSocketReady, RemoteStatusResponse,
-    RevokeDeviceRequest,
+    RemoteInputAcknowledgementKind, RemoteModelConfigTarget, RemotePastSession,
+    RemotePastSessionList, RemotePastSessionQuery, RemotePastSessionRead,
+    RemotePastSessionResumeRequest, RemoteReadyKind, RemoteResumeUnavailableReason,
+    RemoteSessionBranchRequest, RemoteSessionCloseRequest, RemoteSessionCloseResult,
+    RemoteSessionCompactRequest, RemoteSessionCompactResult, RemoteSessionGuardRequest,
+    RemoteSessionGuardResult, RemoteSessionMessageRequest, RemoteSessionStopRequest,
+    RemoteSessionSwitchRequest, RemoteSocketReady, RemoteStatusResponse, RevokeDeviceRequest,
 };
 pub use flow::{FlowError, OutputFrame, RemoteFlowController, ResumeState};
 pub use gateway::{

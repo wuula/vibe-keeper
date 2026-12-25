@@ -110,7 +110,7 @@ async fn probe(
 }
 
 impl ServiceState {
-    pub(super) async fn diagnose_model_config(
+    pub(crate) async fn diagnose_model_config(
         &self,
         request: ModelConfigDiagnosticRequest,
     ) -> Result<ModelConfigDiagnosticResult, ApiError> {

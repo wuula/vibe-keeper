@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ILink, Terminal } from "@xterm/xterm";
-import { terminalLinkProvider } from "./terminalLinks";
+import { disguisesUrl } from "./terminalActions";
+import { nearbyDirectories, terminalLinkProvider } from "./terminalLinks";
 
 function terminalBuffer(text: string[], columns: number, wrapped: boolean[] = []): Terminal {
   const lines = text.map((value, row) => {
@@ -11,7 +12,7 @@ function terminalBuffer(text: string[], columns: number, wrapped: boolean[] = []
       if (width === 2) cells.push({ getChars: () => "", getWidth: () => 0 });
     }
     while (cells.length < columns) cells.push({ getChars: () => "", getWidth: () => 1 });
-    return { isWrapped: wrapped[row] ?? false, length: cells.length, getCell: (column: number) => cells[column] };
+    return { isWrapped: wrapped[row] ?? false, length: cells.length, getCell: (column: number) => cells[column], translateToString: () => value };
   });
   return { cols: columns, buffer: { active: { getLine: (row: number) => lines[row] } } } as unknown as Terminal;
 }
@@ -37,5 +38,26 @@ describe("terminal display link provider", () => {
       terminalLinkProvider(terminal, () => undefined).provideLinks(1, value => { links = value; });
       expect(links).toBeUndefined();
     }
+  });
+
+  it("hands a bare file name the directories written around it, nearest first", () => {
+    const terminal = terminalBuffer(["src/old/a.ts", "位置是 projects/demo/fi", "nal/。", "", "final.mp4", "docs/notes/"], 24, [false, false, true]);
+    expect(nearbyDirectories(terminal, 4)).toEqual(["docs/notes", "projects/demo/final", "src/old/a.ts", "src/old"]);
+    const activations: unknown[] = [];
+    let links: ILink[] | undefined;
+    terminalLinkProvider(terminal, (_event, target) => activations.push(target)).provideLinks(5, value => { links = value; });
+    links![0].activate({} as MouseEvent, "");
+    expect(activations).toEqual([{ kind: "file", value: "final.mp4", nearby: ["docs/notes", "projects/demo/final", "src/old/a.ts", "src/old"] }]);
+  });
+});
+
+describe("ADR0584 disguised web addresses", () => {
+  it("refuses text naming another site and accepts labels, the same site and cut-off addresses", () => {
+    const target = "https://example.com/docs/page";
+    for (const shown of ["文档", "README.md", "https://example.com/other", "见 www.example.com。", "https://exam…", "https://example.com/do..."]) expect(disguisesUrl(shown, target)).toBe(false);
+    for (const shown of ["https://bank.test", "www.bank.test/a", "点 https://example.com.bank.test 登录", "https://exam"]) expect(disguisesUrl(shown, target)).toBe(true);
+    expect(disguisesUrl("https://exam", target, true)).toBe(false);
+    expect(disguisesUrl("https://bank", target, true)).toBe(true);
+    expect(disguisesUrl("https://example.com", "https://example.com.bank.test/")).toBe(true);
   });
 });
