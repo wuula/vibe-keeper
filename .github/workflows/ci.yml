@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     timeout-minutes: 45
@@ -17,11 +21,12 @@ jobs:
         os: [macos-15, windows-2022]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.89.0
         with:
           components: rustfmt, clippy
-      - uses: actions/setup-node@v4
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: npm
@@ -50,10 +55,23 @@ jobs:
         env:
           VIBE_REMOTE_BROWSER_SMOKE: '1'
         run: cargo test -p vibe-terminal-host --test process_protocol remote_websocket_drives_real_terminal_through_service_host_bridge -- --nocapture
+
+  windows-desktop:
+    timeout-minutes: 45
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.89.0
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm --prefix apps/web ci
+      - run: npm --prefix apps/web run build
       - name: Build Windows desktop release shell
-        if: runner.os == 'Windows'
         run: cargo build --release -p vibe-desktop
       - name: Start Windows WebView2 shell
-        if: runner.os == 'Windows'
         shell: pwsh
         run: .github/scripts/windows-desktop-smoke.ps1 -Executable target/release/vibe-desktop.exe
