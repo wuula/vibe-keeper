@@ -88,20 +88,26 @@ try {
   runJson(["--json", "terminal", "input", terminalId, "enter"]);
   runJson(["--json", "terminal", "resize", terminalId, "100", "30"]);
 
-  let output;
+  // One read never spans a resize, so continue from where the previous read ended.
+  let text = "";
+  let sequence = 0;
   for (let attempt = 0; attempt < 60; attempt += 1) {
-    output = runJson([
+    const { output } = runJson([
       "--json",
       "terminal",
       "output",
       terminalId,
+      "--from",
+      String(sequence),
       "--timeout-ms",
       "100",
     ]);
-    if (output.output?.text?.includes(marker)) break;
+    text += output.text;
+    sequence = output.to_sequence;
+    if (text.includes(marker)) break;
     sleep(50);
   }
-  if (!output?.output?.text?.includes(marker)) {
+  if (!text.includes(marker)) {
     throw new Error("terminal output did not contain the E2E marker");
   }
   trace("terminal.output-confirmed");

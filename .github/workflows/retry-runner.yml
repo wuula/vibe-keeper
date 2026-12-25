@@ -28,25 +28,22 @@ jobs:
             jobs=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?filter=latest" \
               --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")
                 | [.id, (if (.runner_name // "") == "" then "none" else "ran" end)] | @tsv')
-            waiting=0
+            waiting=""
             while IFS=$'\t' read -r id runner; do
-              [ -n "$id" ] || continue
-              if [ "$runner" = ran ]; then
-                echo "Job $id ran and did not succeed; not retrying."
-                exit 0
-              fi
+              [ "$runner" = none ] || continue
               # A newer push also cancels waiting jobs; only GitHub's own message means no machine.
               if gh api "repos/$GH_REPO/check-runs/$id/annotations" --jq '.[].message' | grep -q 'not acquired by Runner'; then
-                waiting=1
+                waiting=$id
+                break
               fi
             done <<< "$jobs"
-            if [ "$waiting" = 0 ]; then
+            if [ -z "$waiting" ]; then
               echo "No job is missing a machine."
               exit 0
             fi
-            echo "Retry $retry: starting the jobs that never got a machine."
+            echo "Retry $retry: starting job $waiting, which never got a machine."
             sleep 60
-            gh run rerun "$RUN_ID" --failed
+            gh run rerun --job "$waiting"
             sleep 30
             until [ "$(gh run view "$RUN_ID" --json status --jq .status)" = completed ]; do sleep 60; done
           done
