@@ -124,8 +124,8 @@ npm run dev:client
 
 ## 社区
 
-- [Reddit (r/SideProject)](https://www.reddit.com/r/SideProject/)
-- [LINUX DO](https://linux.do/)
+- [Reddit (r/SideProject)](https://www.reddit.com/r/SideProject/comments/1yt7umi/i_built_vibe_keeper_manage_claude_code_codex_and/)
+- [LINUX DO](https://linux.do/t/topic/3429467)
 - [GitHub Issues](https://github.com/wuula/vibe-keeper/issues)
 
 ## 许可证
