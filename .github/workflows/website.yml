@@ -3,7 +3,11 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/website.yml"]
+    paths: ["site/**", ".github/workflows/website.yml", ".github/scripts/latest-downloads.mjs"]
+  # A published release changes the download links.
+  workflow_run:
+    workflows: ["Unsigned preview release"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -17,12 +21,17 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - name: Link the newest installers
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/latest-downloads.mjs
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
