@@ -103,3 +103,24 @@ test("dev entrypoint force-replaces repo-local processes without a protocol hand
   assert(secondStop > build);
   assert(tauri > secondStop);
 });
+
+test("stops the Service but leaves its Tailscale Serve worker to clean up", async () => {
+  const script = await readFile(entrypoint, "utf8");
+  const program = script.match(/awk -v root="\$root_dir" '([^']+)'/)?.[1];
+  assert(program);
+  const root = "/work/vibe-keeper";
+  const service = `${root}/target/debug/vibe-service`;
+  const result = spawnSync("awk", ["-v", `root=${root}`, program], {
+    encoding: "utf8",
+    input: [
+      `  101 ${service}`,
+      `  102 ${service} --tailscale-serve-worker /usr/local/bin/tailscale 61471`,
+      `  103 ${root}/target/debug/Vibe Keeper Dev.app/Contents/MacOS/vibe-desktop`,
+      `  104 node ${root}/apps/web/node_modules/.bin/vite --port 1420`,
+      "  105 /other/checkout/target/debug/vibe-service",
+      "",
+    ].join("\n"),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trim().split("\n"), ["101", "103", "104"]);
+});

@@ -166,7 +166,31 @@ impl TailscaleServeLease for ServeProcess {
     }
 }
 
-/// Runs only the Serve child owned by this worker, until the parent pipe closes.
+/// Resolves when this process is asked to stop. Handlers are installed before this returns.
+#[cfg(unix)]
+fn termination_signal() -> Result<impl Future<Output = ()>, Error> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let listen = |kind| signal(kind).map_err(|_| Error::Unavailable);
+    let mut terminate = listen(SignalKind::terminate())?;
+    let mut interrupt = listen(SignalKind::interrupt())?;
+    let mut hangup = listen(SignalKind::hangup())?;
+    Ok(async move {
+        tokio::select! {
+            _ = terminate.recv() => {}
+            _ = interrupt.recv() => {}
+            _ = hangup.recv() => {}
+        }
+    })
+}
+
+#[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
+fn termination_signal() -> Result<impl Future<Output = ()>, Error> {
+    Ok(std::future::pending())
+}
+
+/// Runs only the Serve child owned by this worker, until the parent pipe closes or the worker is
+/// told to terminate. Either way the child is stopped first, so it cannot keep holding the port.
 /// # Errors
 /// Rejects invalid ports, child startup/wait failures, and unsuccessful CLI exits.
 pub async fn run_tailscale_serve_worker(cli: &Path, port: u16) -> Result<(), Error> {
@@ -182,6 +206,7 @@ pub async fn run_tailscale_serve_worker(cli: &Path, port: u16) -> Result<(), Err
         .stderr(Stdio::inherit())
         .kill_on_drop(true);
     configure_tailscale_cli_command(&mut command);
+    let terminated = termination_signal()?;
     let mut child = command.spawn().map_err(|_| Error::Unavailable)?;
     let (closed, receiver) = tokio::sync::oneshot::channel();
     // A dedicated thread avoids leaving a blocking tokio stdin task during runtime shutdown.
@@ -195,6 +220,10 @@ pub async fn run_tailscale_serve_worker(cli: &Path, port: u16) -> Result<(), Err
             else { Err(Error::Unavailable) }
         }
         _ = receiver => {
+            child.kill().await.map_err(|_| Error::Unavailable)?;
+            Ok(())
+        }
+        () = terminated => {
             child.kill().await.map_err(|_| Error::Unavailable)?;
             Ok(())
         }

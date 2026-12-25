@@ -10,8 +10,11 @@ cd "$root_dir"
 # stale binary may not even speak the current protocol, and a graceful CLI shutdown cannot reach
 # it. Terminate every repo-local development process by executable path instead. Only processes
 # whose command line belongs to this checkout are affected; unrelated dev servers stay untouched.
+# The Tailscale Serve worker runs the Service binary too, but it must exit by itself once its
+# Service is gone: it stops the Tailscale CLI it owns, which otherwise keeps holding port 443.
 stop_repo_local_dev_processes() {
   stale_pids=$(ps -axo pid=,command= | awk -v root="$root_dir" '
+    index($0, " --tailscale-serve-worker ") { next }
     index($0, root "/target/debug/vibe-service") ||
     index($0, root "/target/debug/vibe-desktop") ||
     index($0, root "/target/debug/Vibe Keeper Dev.app/") ||
