@@ -29,6 +29,9 @@ use crate::{
 const MAX_STATE_FILE: u64 = 4 * 1024 * 1024;
 const MAX_STATE_LINE: u64 = 16 * 1024 * 1024;
 const MAX_SETTINGS_FILE: u64 = 1024 * 1024;
+const HISTORY_BUDGET: u64 = 16 * 1024 * 1024;
+/// Newest bytes tried in turn for a list summary.
+const SUMMARY_BUDGETS: [u64; 3] = [256 * 1024, crate::jsonl::RECENT_BUDGET, HISTORY_BUDGET];
 const MAX_ENTRIES: usize = 10_000;
 const MAX_DEPTH: usize = 8;
 const MAX_MESSAGE_BYTES: usize = 8 * 1024;
@@ -493,7 +496,7 @@ impl ClaudeAdapter {
                     {
                         cache.file_parses += 1;
                     }
-                    match parse_session(&file, &digest, None, 256 * 1024) {
+                    match parse_summary(&file, &digest) {
                         Ok(session) => {
                             cache
                                 .files
@@ -718,7 +721,11 @@ impl ClaudeAdapter {
             if !scope.selects(&file) {
                 continue;
             }
-            let session = match parse_session(&file, &digest, history_id, scope.budget()) {
+            let parsed = match scope.budget() {
+                Some(budget) => parse_session(&file, &digest, history_id, budget),
+                None => parse_summary(&file, &digest),
+            };
+            let session = match parsed {
                 Ok(session) => session,
                 Err(
                     ClaudeError::InvalidSession
@@ -1671,12 +1678,12 @@ enum DiscoveryScope<'a> {
 }
 
 impl DiscoveryScope<'_> {
-    /// Bytes read from each selected record file.
-    const fn budget(self) -> u64 {
+    /// Bytes read from each selected record file; `None` for a summary, see [`SUMMARY_BUDGETS`].
+    const fn budget(self) -> Option<u64> {
         match self {
-            Self::History(_) => 16 * 1024 * 1024,
-            Self::Recent(_) => crate::jsonl::RECENT_BUDGET,
-            Self::All | Self::Active(_) => 256 * 1024,
+            Self::History(_) => Some(HISTORY_BUDGET),
+            Self::Recent(_) => Some(crate::jsonl::RECENT_BUDGET),
+            Self::All | Self::Active(_) => None,
         }
     }
 
@@ -1700,6 +1707,24 @@ impl DiscoveryScope<'_> {
 /// Parses the native session ID from a Claude project record file name.
 fn native_id_from_file(path: &Path) -> Option<Uuid> {
     Uuid::parse_str(path.file_stem()?.to_str()?).ok()
+}
+
+/// Reads a list summary, widening the window only while it holds no usable record (ADR0586).
+///
+/// The first line of a Claude file names no directory, so a tail filled by one large record, such
+/// as a screenshot result, would otherwise drop a running session from the list.
+fn parse_summary(path: &Path, digest: &str) -> Result<ClaudeSessionSummary, ClaudeError> {
+    let length = fs::metadata(path)
+        .map_err(|_| ClaudeError::ReadState)?
+        .len();
+    let mut result = Err(ClaudeError::InvalidSession);
+    for budget in SUMMARY_BUDGETS {
+        result = parse_session(path, digest, None, budget);
+        if length <= budget || !matches!(result, Err(ClaudeError::InvalidSession)) {
+            break;
+        }
+    }
+    result
 }
 
 #[allow(clippy::too_many_lines)]
@@ -2786,6 +2811,57 @@ mod tests {
                 .any(|session| session.native_id == second_id)
         );
         assert_eq!((cache.index_rebuilds, cache.file_parses), (3, 3));
+    }
+
+    #[test]
+    fn active_discovery_lists_a_session_whose_tail_is_one_oversized_record() {
+        let directory = tempdir().expect("temporary directory");
+        let home = directory.path().join("claude-home");
+        let project = home.join("projects/test-project");
+        fs::create_dir_all(&project).expect("project");
+        let adapter = ClaudeAdapter::new(placeholder(directory.path()), &home).expect("adapter");
+        // Claude starts a file with records that carry no directory; a screenshot result is one
+        // large line followed by small bookkeeping records.
+        for size in [300 * 1024, 3 * 1024 * 1024] {
+            let id = Uuid::new_v4();
+            let path = project.join(format!("{id}.jsonl"));
+            let user = json!({"sessionId": id, "cwd": directory.path(), "timestamp": "2026-12-25T00:00:00Z", "type": "user", "message": {"content": "x".repeat(size)}});
+            let write = |session: Uuid| {
+                fs::write(
+                    &path,
+                    format!(
+                        "{}\n{user}\n{}\n",
+                        json!({"type": "mode", "sessionId": id}),
+                        json!({"type": "last-prompt", "sessionId": session}),
+                    ),
+                )
+                .expect("session");
+            };
+            let active = HashSet::from([id]);
+            write(id);
+            let cached = adapter
+                .discover_active_sessions_cached(
+                    &active,
+                    &mut ClaudeSessionDiscoveryCache::default(),
+                )
+                .expect("cached discovery");
+            assert_eq!(cached.len(), 1, "{size}");
+            assert_eq!(cached[0].working_directory, directory.path());
+            assert_eq!(
+                adapter
+                    .discover_active_sessions(&active)
+                    .expect("discovery"),
+                cached
+            );
+            // A wider read never makes a foreign record acceptable.
+            write(Uuid::new_v4());
+            assert!(
+                adapter
+                    .discover_active_sessions(&active)
+                    .expect("foreign record")
+                    .is_empty()
+            );
+        }
     }
 
     #[test]

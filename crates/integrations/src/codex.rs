@@ -1515,6 +1515,15 @@ fn parse_session_file_with_budget(
                 .get("payload")
                 .and_then(Value::as_object)
                 .ok_or(CodexError::InvalidSession)?;
+            let record_id = payload
+                .get("id")
+                .and_then(Value::as_str)
+                .and_then(|value| Uuid::parse_str(value).ok());
+            // A fork copies its parent's metadata after its own header (ADR0586).
+            if metadata_id.is_some() && record_id != metadata_id {
+                continue;
+            }
+            metadata_id = record_id;
             is_subagent |= payload.get("source").is_some_and(|source| {
                 source.as_str() == Some("subagent")
                     || source
@@ -1528,10 +1537,6 @@ fn parse_session_file_with_budget(
                     .filter(|value| !value.is_empty())
                     .map(str::to_owned);
             }
-            metadata_id = payload
-                .get("id")
-                .and_then(Value::as_str)
-                .and_then(|value| Uuid::parse_str(value).ok());
             working_directory = payload
                 .get("cwd")
                 .and_then(Value::as_str)
@@ -2573,6 +2578,35 @@ mod tests {
             assert!(read.is_subagent);
             assert!(!read.history.expect("child history").messages.is_empty());
         }
+    }
+
+    #[test]
+    fn forked_rollout_keeps_its_own_identity_beside_copied_parent_metadata() {
+        let directory = tempdir().expect("temporary directory");
+        let home = directory.path().join("codex-home");
+        let sessions = home.join("sessions");
+        fs::create_dir_all(&sessions).expect("session directory");
+        let adapter = CodexAdapter::new(test_executable(directory.path()), &home).expect("adapter");
+        let (fork, parent) = (Uuid::new_v4(), Uuid::new_v4());
+        let meta = |id: Uuid, cwd: &Path, source: Value| json!({"type": "session_meta", "payload": {"id": id, "cwd": cwd, "source": source}});
+        let own = meta(fork, directory.path(), json!("cli"));
+        let copied = meta(parent, &home, json!({"subagent": "review"}));
+        let path = sessions.join(format!("rollout-{fork}.jsonl"));
+        let active = HashSet::from([fork]);
+        fs::write(&path, format!("{own}\n{copied}\n")).expect("fork");
+        let listed = adapter.discover_active_sessions(&active).expect("active");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].native_id, fork);
+        assert_eq!(listed[0].working_directory, directory.path());
+        assert!(!listed[0].is_subagent);
+        // The header alone decides whose record this is.
+        fs::write(&path, format!("{copied}\n{own}\n")).expect("foreign header");
+        assert!(
+            adapter
+                .discover_active_sessions(&active)
+                .expect("foreign header")
+                .is_empty()
+        );
     }
 
     #[test]
