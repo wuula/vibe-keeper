@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { TerminalRecovery, type ScreenCheckpoint } from "./terminalRecovery";
 
-const screen = (data: string): ScreenCheckpoint => ({ data, sequence: data.length, mouse: { tracking: 0, encoding: "default" } as ScreenCheckpoint["mouse"], frames: { state: "ground", pending: "", stringEscape: false, dropping: false }, ended: false, gap: false });
+const screen = (data: string): ScreenCheckpoint => ({ data, rows: 24, columns: 80, sequence: data.length, mouse: { tracking: 0, encoding: "default" } as ScreenCheckpoint["mouse"], frames: { state: "ground", pending: "", stringEscape: false, dropping: false }, ended: false, gap: false, repaint: false });
 const tick = () => new Promise<void>(resolve => queueMicrotask(resolve));
 
 test("screen count and aggregate memory include incomplete control strings", async () => {

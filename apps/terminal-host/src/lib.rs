@@ -15,7 +15,7 @@ use vibe_platform::{
     is_npm_launch_environment, missing_locale_environment, terminal_type_environment,
 };
 use vibe_protocol::{
-    HostAttachRequest, HostGeneration, HostInputAck, HostInputKind, HostInputRequest,
+    HostAttachRequest, HostGeneration, HostGrid, HostInputAck, HostInputKind, HostInputRequest,
     HostOutputChunk, HostResizeRequest, InputDisposition, OperationId, TerminalId,
 };
 
@@ -110,7 +110,10 @@ impl TerminalHost {
         let writer = Arc::new(Mutex::new(
             pair.master.take_writer().map_err(|_| HostError::PtySetup)?,
         ));
-        let output = Arc::new(OutputChannel::new(config.output_capacity));
+        let output = Arc::new(OutputChannel::with_grid(
+            config.output_capacity,
+            Some(to_grid(&config.initial_size)),
+        ));
         let input_gate = Arc::new(InputGate::new());
         let reader_output = Arc::clone(&output);
         let reader_writer = Arc::clone(&writer);
@@ -216,9 +219,14 @@ impl TerminalHost {
         if request.rows == 0 || request.columns == 0 {
             return Err(HostError::InvalidSize);
         }
-        lock(&self.master)?
-            .resize(to_pty_size(request))
-            .map_err(|_| HostError::PtyOperation)
+        let master = lock(&self.master)?;
+        // Recorded first, so the redraw a resize triggers is never attributed to the old grid.
+        // The output lock is not held across the call: ConPTY may need its output drained.
+        let previous = self.output.record_grid(Some(to_grid(request)))?;
+        master.resize(to_pty_size(request)).map_err(|_| {
+            let _ = self.output.record_grid(previous);
+            HostError::PtyOperation
+        })
     }
 
     /// Terminates only this host's child process.
@@ -556,19 +564,51 @@ struct OutputState {
     base_sequence: u64,
     /// Modes in effect at `base_sequence`, observed only from trimmed output (ADR0565).
     base_modes: mode_state::ModeTracker,
+    /// Grid in effect at `base_sequence` (ADR0590).
+    base_grid: Option<HostGrid>,
+    /// Later grids by the sequence they start at, strictly increasing and above `base_sequence`.
+    grids: VecDeque<(u64, Option<HostGrid>)>,
     next_sequence: u64,
     ended: bool,
 }
 
 impl OutputChannel {
+    #[cfg(test)]
     fn new(capacity: usize) -> Self {
+        Self::with_grid(capacity, None)
+    }
+
+    fn with_grid(capacity: usize, grid: Option<HostGrid>) -> Self {
         Self {
             capacity,
-            state: Mutex::new(OutputState::default()),
+            state: Mutex::new(OutputState {
+                base_grid: grid,
+                ..OutputState::default()
+            }),
             changed: Condvar::new(),
             flow: Mutex::new(FlowState::default()),
             flow_changed: Condvar::new(),
         }
+    }
+
+    /// Records the grid of all output from here on and returns the one it replaces.
+    fn record_grid(&self, grid: Option<HostGrid>) -> Result<Option<HostGrid>, HostError> {
+        let mut state = lock(&self.state)?;
+        let next = state.next_sequence;
+        let previous = state.grids.back().map_or(state.base_grid, |entry| entry.1);
+        if previous == grid {
+            return Ok(previous);
+        }
+        // A grid no output was produced for is simply replaced.
+        if state.grids.back().is_some_and(|entry| entry.0 == next) {
+            state.grids.pop_back();
+        }
+        if next == state.base_sequence {
+            state.base_grid = grid;
+        } else if state.grids.back().map_or(state.base_grid, |entry| entry.1) != grid {
+            state.grids.push_back((next, grid));
+        }
+        Ok(previous)
     }
 
     fn record_acknowledgement(&self, sequence: u64) -> Result<(), HostError> {
@@ -745,6 +785,13 @@ fn trim_output(state: &mut OutputState, capacity: usize) -> Result<(), HostError
             state.first_offset = 0;
         }
     }
+    while let Some(&(start, grid)) = state.grids.front() {
+        if start > state.base_sequence {
+            break;
+        }
+        state.base_grid = grid;
+        state.grids.pop_front();
+    }
     Ok(())
 }
 
@@ -757,6 +804,18 @@ fn render_chunk(
     let mut skip = usize::try_from(from_sequence - state.base_sequence)
         .map_err(|_| HostError::SequenceOverflow)?;
     let mut text = String::with_capacity(max_bytes.min(64 * 1024));
+    let mut grid = state.base_grid;
+    let mut max_bytes = max_bytes;
+    for &(start, next) in &state.grids {
+        if start > from_sequence {
+            // Stop at the resize; the next read continues on the new grid. Grid changes and
+            // decoded output both fall on character boundaries.
+            let until = usize::try_from(start - from_sequence).unwrap_or(usize::MAX);
+            max_bytes = max_bytes.min(until);
+            break;
+        }
+        grid = next;
+    }
     for (index, chunk) in state.chunks.iter().enumerate() {
         let offset = if index == 0 { state.first_offset } else { 0 };
         let available = chunk.len() - offset;
@@ -794,6 +853,7 @@ fn render_chunk(
         text,
         gap_before,
         restore,
+        grid,
         ended: state.ended && to_sequence == state.next_sequence,
     })
 }
@@ -1114,6 +1174,13 @@ fn validate_input(input: &HostInputKind) -> Result<(), HostError> {
     }
 }
 
+const fn to_grid(request: &HostResizeRequest) -> HostGrid {
+    HostGrid {
+        rows: request.rows,
+        columns: request.columns,
+    }
+}
+
 const fn to_pty_size(request: &HostResizeRequest) -> PtySize {
     PtySize {
         rows: request.rows,
@@ -1285,6 +1352,40 @@ mod tests {
         let gap = output.read(0, 32, Duration::ZERO).unwrap();
         assert_eq!(gap.text, "\x1b[?1003l");
         assert_eq!(gap.restore, "\x1b[?1049h\x1b[?1003h\x1b[?1006h");
+    }
+
+    #[test]
+    fn output_keeps_the_grid_it_was_produced_for() {
+        let grid = |columns| Some(HostGrid { rows: 24, columns });
+        let output = OutputChannel::with_grid(8, grid(80));
+        output.push("宽ab".as_bytes()).unwrap();
+        output.record_grid(grid(70)).unwrap();
+        // No output was produced at 70 columns, so only the last size counts.
+        assert_eq!(output.record_grid(grid(60)).unwrap(), grid(70));
+        let wide = output.read(0, 32, Duration::ZERO).unwrap();
+        assert_eq!((wide.text.as_str(), wide.grid), ("宽ab", grid(80)));
+        let idle = output.read(5, 32, Duration::ZERO).unwrap();
+        assert_eq!((idle.text.as_str(), idle.grid), ("", grid(60)));
+        output.push(b"cd").unwrap();
+        // Neither read crosses the resize, and nothing is lost or reported as a gap.
+        let wide = output.read(0, 32, Duration::ZERO).unwrap();
+        assert_eq!((wide.text.as_str(), wide.to_sequence), ("宽ab", 5));
+        let narrow = output.read(5, 32, Duration::ZERO).unwrap();
+        assert_eq!((narrow.text.as_str(), narrow.grid), ("cd", grid(60)));
+        assert!(!narrow.gap_before);
+        // Resizing away and back without output leaves no boundary.
+        output.record_grid(grid(50)).unwrap();
+        output.record_grid(grid(60)).unwrap();
+        output.push(b"efghij").unwrap();
+        let trimmed = output.read(0, 32, Duration::ZERO).unwrap();
+        assert!(trimmed.gap_before);
+        assert_eq!(
+            (trimmed.text.as_str(), trimmed.grid),
+            ("cdefghij", grid(60))
+        );
+        let state = output.state.lock().unwrap();
+        assert!(state.grids.is_empty());
+        assert_eq!(state.base_grid, grid(60));
     }
 
     #[test]
@@ -1614,6 +1715,25 @@ mod tests {
             collect_until(&client, "37 91", Duration::from_secs(5));
         output.push_str(&resized_output);
         assert!(output.contains("37 91"));
+        // Replayed from the start, each part still carries the size it was printed at (ADR0590).
+        let first = client
+            .host()
+            .output
+            .read(0, 64 * 1024, Duration::ZERO)
+            .expect("replay");
+        assert_ne!(first.grid.expect("grid").columns, 91);
+        let second = client
+            .host()
+            .output
+            .read(first.to_sequence, 64 * 1024, Duration::ZERO)
+            .expect("replay after resize");
+        assert_eq!(
+            second.grid,
+            Some(HostGrid {
+                rows: 37,
+                columns: 91
+            })
+        );
         submit_text_and_enter(&client, 4, "sleep 0.1; printf 'DURING_DISCONNECT\\n'");
         drop(client);
 

@@ -1,7 +1,7 @@
 import type { OutputFrameCheckpoint } from "./terminalOutputFrames";
 import type { TerminalMouseMode } from "./terminalSelectionOutput";
 
-export type ScreenCheckpoint = { data: string; sequence: number; mouse: TerminalMouseMode; frames: OutputFrameCheckpoint; ended: boolean; gap: boolean };
+export type ScreenCheckpoint = { data: string; rows: number; columns: number; sequence: number; mouse: TerminalMouseMode; frames: OutputFrameCheckpoint; ended: boolean; gap: boolean; /** ADR0590: a full redraw was still to be requested. */ repaint: boolean };
 type Slot = { input: string; pending?: Promise<unknown>; mounts: number };
 
 /** Volatile state belongs to the exact Host generation, including across view remounts. */

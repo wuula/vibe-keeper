@@ -6730,6 +6730,28 @@
         }
       ]
     },
+    "HostGrid": {
+      "description": "Character grid of a terminal.",
+      "type": "object",
+      "properties": {
+        "columns": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "rows": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "rows",
+        "columns"
+      ]
+    },
     "HostHistoryRequest": {
       "type": "object",
       "properties": {
@@ -6931,6 +6953,17 @@
         },
         "gap_before": {
           "type": "boolean"
+        },
+        "grid": {
+          "description": "ADR0590: the grid the whole `text` was produced for; a chunk never spans a resize.\nAbsent from older Hosts.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HostGrid"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "restore": {
           "description": "ADR0565: with `gap_before`, control sequences restoring the terminal modes in effect at\n`from_sequence`. Not part of the byte sequence; empty from older Hosts.",

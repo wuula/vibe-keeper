@@ -38,6 +38,10 @@ import { TerminalImeController } from "./terminalIme";
 
 /** ADR0373: how long to keep the old frame after a PTY resize when the program does not redraw. */
 const RESIZE_REDRAW_FALLBACK_MS = 120;
+/** ADR0590: how long the one-row-taller size of a requested redraw lasts, so the program sees both changes. */
+const REPAINT_HOLD_MS = 150;
+const REPAINT_RETRY_MS = 200;
+const REPAINT_ATTEMPTS = 25;
 /** ADR0417: fast initial status retry while waiting for a fresh shell-first Host to settle input_ready. */
 const INITIAL_STATUS_RETRY_MS = 50;
 const INITIAL_STATUS_FAST_RETRIES = 20;
@@ -186,6 +190,10 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
     let lastSize: { rows: number; columns: number } | null = null;
     let deferredSize: { rows: number; columns: number } | null = null, deferredSizeTimer: ReturnType<typeof setTimeout> | undefined;
     let inFlightSize: { rows: number; columns: number } | null = null, readDeferredByResize = false;
+    // ADR0590: the size this view wants; replayed output may temporarily need the grid it was produced for.
+    let viewSize: { rows: number; columns: number } | null = null;
+    let repaintTimer: ReturnType<typeof setTimeout> | undefined, repaintAttempts = 0, repaintWhenShown = false, endRepaintHold: (() => void) | null = null;
+    let firstOutput = true;
     let resizeFailures = 0, lastToolExitCount: number | null = null, lastForegroundSequence: number | null = null;
     const queue: string[] = [];
     // ADR0383: a foreground AI tool that released the terminal after an exit request is still shutting down.
@@ -200,6 +208,8 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
     };
     let hoverInput: (() => string | null) | null = null;
     let readRequested = false;
+    const saved = terminalRecovery.screen(key);
+    let restoring = !!saved;
     const initial = preferencesRef.current;
     const look = terminalAppearance(getComputedStyle(node));
     const xterm = new Terminal({ scrollback: TERMINAL_SCROLLBACK, fontSize: initial.fontSize, lineHeight: initial.lineHeight, fontFamily: TERMINAL_FONT_FAMILY, cursorBlink: true, allowProposedApi: true, theme: look.theme, minimumContrastRatio: look.minimumContrastRatio });
@@ -267,8 +277,6 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
       },
     };
     setError(recoveryLease ? null : t("未确认输入缓存已满，请先核对并关闭其他终端。")); setInputRejection(null); setEnded(false); setHostState("unknown"); foregroundRef.current = "unknown"; setHostError(false); setToolExitNotice(false); setToolExiting(false);
-    const saved = terminalRecovery.screen(key);
-    let restoring = !!saved;
     setConnectionLost(false); setHistoryGap(false); setUnconfirmed(terminalRecovery.input(key));
     setInputPending(!!terminalRecovery.pending(key));
     void terminalRecovery.pending(key)?.then(() => { if (!stopped) setInputPending(false); }, () => { if (!stopped) setInputPending(false); });
@@ -497,12 +505,46 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
     // xterm, right before the program's redraw is written. Resizing xterm first showed its local
     // reflow of the old screen until the redraw arrived, which looked like a broken layout.
     const applySize = (size: { rows: number; columns: number }) => {
-      if (stopped) return;
+      // A saved screen is written on its own grid first; its restore applies the view size afterwards.
+      if (stopped || restoring) return;
       if (xterm.cols !== size.columns || xterm.rows !== size.rows) xterm.resize(size.columns, size.rows);
     };
     const applyDeferredSize = () => {
       clearTimeout(deferredSizeTimer);
       if (deferredSize) { applySize(deferredSize); deferredSize = null; }
+    };
+    const deferSize = (size: { rows: number; columns: number }) => {
+      clearTimeout(deferredSizeTimer);
+      deferredSize = size; deferredSizeTimer = setTimeout(applyDeferredSize, RESIZE_REDRAW_FALLBACK_MS);
+    };
+    // ADR0590: programs redraw everything only when the size really changes. One extra row and back
+    // makes them replace a screen rebuilt from incomplete output; nothing is typed into the terminal.
+    const requestRepaint = () => { repaintAttempts = REPAINT_ATTEMPTS; clearTimeout(repaintTimer); repaintTimer = setTimeout(() => void repaint(), REPAINT_RETRY_MS); };
+    const repaint = async () => {
+      if (stopped || endedLocally || !repaintAttempts) return;
+      const tool = foregroundRef.current === "tool" || (!shellFirst && aiToolRef.current);
+      if (!activeRef.current || document.hidden) { repaintWhenShown = true; return; }
+      if (!tool || !lastSize || resizing || pendingSize || deferredSize) {
+        // A plain shell needs no redraw; the foreground is only known after the first status reads.
+        repaintAttempts -= 1;
+        if (repaintAttempts) repaintTimer = setTimeout(() => void repaint(), REPAINT_RETRY_MS);
+        return;
+      }
+      repaintAttempts = 0;
+      const size = lastSize, taller = { rows: size.rows + 1, columns: size.columns };
+      const send = (next: { rows: number; columns: number }) => invoke("terminal_resize", { terminalId: terminal.terminal_id, hostGeneration: terminal.host_generation, ...next });
+      resizing = true; inFlightSize = taller; click.cancel();
+      try {
+        await send(taller);
+        // Unmounting ends the wait at once, so the real size always comes back.
+        if (!stopped) await new Promise<void>(resolve => { const hold = setTimeout(resolve, REPAINT_HOLD_MS); endRepaintHold = () => { clearTimeout(hold); resolve(); }; });
+      } catch { /* The outcome is unknown; restore the size below either way. */ }
+      endRepaintHold = null;
+      try { await send(size); } catch { lastSize = null; pendingSize ??= size; }
+      resizing = false; inFlightSize = null;
+      if (stopped) return;
+      if (pendingSize) { void resize(); return; }
+      if (readDeferredByResize || connected.current) { readDeferredByResize = false; schedule(0); }
     };
     const resize = async () => {
       if (resizing || !pendingSize || stopped) return;
@@ -518,7 +560,7 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
         lastSize = size; resizeFailures = 0;
         // Keep the old frame until the next output (normally the redraw) or a short fallback (ADR0373).
         clearTimeout(deferredSizeTimer);
-        if (xterm.rows !== size.rows || xterm.cols !== size.columns) { deferredSize = size; deferredSizeTimer = setTimeout(applyDeferredSize, RESIZE_REDRAW_FALLBACK_MS); }
+        if (xterm.rows !== size.rows || xterm.cols !== size.columns) deferSize(size);
       } catch {
         applySize(size);
         resizeFailures += 1;
@@ -539,6 +581,7 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
       const proposed = fit.proposeDimensions();
       if (!proposed || !Number.isFinite(proposed.cols) || !Number.isFinite(proposed.rows)) return;
       pendingSize = { rows: Math.max(2, proposed.rows), columns: Math.max(2, proposed.cols) };
+      viewSize = pendingSize;
       // ADR0366: the grid is about to change; a click mapped on the old grid must not be sent.
       if (pendingSize.rows !== xterm.rows || pendingSize.columns !== xterm.cols) click.cancel();
       // The first fit has no visible content to protect; size xterm and PTY immediately (ADR0416).
@@ -565,7 +608,15 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
         if (!value?.output || value.terminal.host_generation !== terminal.host_generation || value.terminal.terminal_id !== terminal.terminal_id) throw new Error();
         if (value.output.gap_before) { click.cancel(); wheel.reset(); selectionOutput.reset(); frames.reset(); xterm.reset(); historyIncomplete = true; setHistoryGap(true); }
         if (value.output.to_sequence < sequence) throw new Error();
-        if (value.output.text || value.output.gap_before) applyDeferredSize();
+        const grid = value.output.grid;
+        if (value.output.text || value.output.gap_before) {
+          // ADR0590: wrapping and relative cursor moves only come out right on the grid they were produced for.
+          if (grid) { clearTimeout(deferredSizeTimer); deferredSize = null; applySize(grid); }
+          else applyDeferredSize();
+          // Lost output, or an older Host that cannot tell the grid of its history: ask for a full redraw.
+          if (value.output.gap_before || (firstOutput && !grid)) requestRepaint();
+          firstOutput = false;
+        }
         // ADR0565: the lost output may have enabled the mouse, alternate screen or bracketed paste.
         const output = frames.feed((value.output.gap_before ? value.output.restore ?? "" : "") + value.output.text);
         if (frames.truncated) { historyIncomplete = true; setHistoryGap(true); }
@@ -578,6 +629,7 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
         else { consumed(); writeFlight = Promise.resolve(); }
         await writeFlight;
         if (stopped) return;
+        if (grid && value.output.text && !resizing && !pendingSize && viewSize && differs(viewSize)) deferSize(viewSize);
         updateExiting();
         setConnectionLost(false);
         if (value.output.ended) {
@@ -630,6 +682,7 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
       } finally { statusPolling = false; }
     };
     const resumePoll = () => {
+      if (repaintWhenShown && !stopped && activeRef.current && !document.hidden) { repaintWhenShown = false; requestRepaint(); }
       if (!stopped && activeRef.current && !polling) { clearTimeout(timer); void poll(); }
       if (shellFirst && !stopped && activeRef.current) void pollStatus();
     };
@@ -641,18 +694,20 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
     const restoreFlight = saved ? saved.then(async screen => {
       if (!screen || stopped) return;
       sequence = screen.sequence; endedLocally = screen.ended; historyIncomplete = screen.gap;
-      frames = new TerminalOutputFrames(screen.frames);
+      frames = new TerminalOutputFrames(screen.frames); firstOutput = screen.sequence === 0;
+      if (screen.repaint) requestRepaint();
+      if (screen.columns !== xterm.cols || screen.rows !== xterm.rows) xterm.resize(screen.columns, screen.rows);
       await new Promise<void>(resolve => xterm.write(screen.data, resolve));
       selectionOutput.mouse = { ...screen.mouse };
       if (!stopped) { setEnded(screen.ended); setHistoryGap(screen.gap); }
-    }).finally(() => { restoring = false; if (!stopped) resumePoll(); }) : Promise.resolve();
+    }).finally(() => { restoring = false; if (viewSize) applySize(viewSize); if (!stopped) resumePoll(); }) : Promise.resolve();
     if (!saved) resumePoll();
     if (shellFirst) statusTimer = setInterval(() => void pollStatus(), 400);
     return () => {
       clearActions(); click.dispose(); clickRef.current = null; selectionDrag.dispose(); clipboard.dispose(); clipboardRef.current = null; submitPaste.current = null; discardInput.current = null; searchAddonRef.current = null;
       links.dispose(); recordLinks.dispose(); searchEvents.dispose(); unwatchAppearance();
       stopped = true; connected.current = false; remember();
-      clearTimeout(timer); clearTimeout(resizeTimer); clearTimeout(resizeRetryTimer); clearTimeout(deferredSizeTimer); clearInterval(statusTimer); clearTimeout(statusRetryTimer); clearTimeout(exitHintTimer);
+      clearTimeout(timer); clearTimeout(resizeTimer); clearTimeout(resizeRetryTimer); clearTimeout(deferredSizeTimer); clearTimeout(repaintTimer); endRepaintHold?.(); clearInterval(statusTimer); clearTimeout(statusRetryTimer); clearTimeout(exitHintTimer);
       coalescer?.clear();
       ime.reset();
       queue.length = 0;
@@ -675,7 +730,7 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
       const snapshot = Promise.all([restoreFlight, writeFlight]).then(async () => {
         if (wasRestoring) return saved ?? null;
         try {
-          return { data: serialize.serialize({ scrollback: TERMINAL_SCROLLBACK }), sequence, mouse: { ...selectionOutput.mouse }, frames: frames.snapshot(), ended: endedLocally, gap: historyIncomplete };
+          return { data: serialize.serialize({ scrollback: TERMINAL_SCROLLBACK }), rows: xterm.rows, columns: xterm.cols, sequence, mouse: { ...selectionOutput.mouse }, frames: frames.snapshot(), ended: endedLocally, gap: historyIncomplete, repaint: repaintAttempts > 0 || repaintWhenShown };
         } catch { return null; }
       }).finally(() => { try { xterm.dispose(); } catch { /* Old detached renderer only. */ } });
       if (recoveryLease?.valid()) terminalRecovery.rememberScreen(key, snapshot);

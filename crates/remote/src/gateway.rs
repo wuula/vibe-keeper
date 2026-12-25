@@ -2258,6 +2258,7 @@ mod tests {
             text: "hello".to_owned(),
             gap_before: false,
             restore: String::new(),
+            grid: None,
             ended: false,
         };
         assert_eq!(unsent_output(chunk.clone(), 5), Ok(None));
@@ -2276,6 +2277,7 @@ mod tests {
             text: "你好".to_owned(),
             gap_before: false,
             restore: String::new(),
+            grid: None,
             ended: false,
         };
         assert_eq!(
@@ -2364,6 +2366,7 @@ mod tests {
                     text: String::new(),
                     gap_before: false,
                     restore: String::new(),
+                    grid: None,
                     ended: false,
                 });
             }
@@ -2374,6 +2377,7 @@ mod tests {
                 text: "hello".to_owned(),
                 gap_before: false,
                 restore: String::new(),
+                grid: None,
                 ended: false,
             })
         }

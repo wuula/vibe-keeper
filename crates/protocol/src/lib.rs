@@ -66,7 +66,7 @@ pub use service::{
 pub use terminal_host::{
     CodexHookEvent, HostAcknowledgeRequest, HostAcknowledgeResult, HostAttachHandshake,
     HostAttachRequest, HostAttachResult, HostCodexObservation, HostCodexObservationBatch,
-    HostCodexRuntimeIdentity, HostCodexRuntimeLaunch, HostForeground, HostHistoryRequest,
+    HostCodexRuntimeIdentity, HostCodexRuntimeLaunch, HostForeground, HostGrid, HostHistoryRequest,
     HostInputAck, HostInputKind, HostInputRequest, HostInterruptToolRequest,
     HostInterruptToolResult, HostObserveToolRequest, HostObserveToolResult, HostOutputChunk,
     HostProcessIdentity, HostReadRequest, HostReady, HostResizeRequest, HostResizeResult,

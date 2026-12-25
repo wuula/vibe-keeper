@@ -382,6 +382,13 @@ pub struct HostTerminateResult {
     pub outcome: HostTerminateOutcome,
 }
 
+/// Character grid of a terminal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HostGrid {
+    pub rows: u16,
+    pub columns: u16,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HostOutputChunk {
     pub from_sequence: u64,
@@ -392,6 +399,10 @@ pub struct HostOutputChunk {
     /// `from_sequence`. Not part of the byte sequence; empty from older Hosts.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub restore: String,
+    /// ADR0590: the grid the whole `text` was produced for; a chunk never spans a resize.
+    /// Absent from older Hosts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid: Option<HostGrid>,
     pub ended: bool,
 }
 

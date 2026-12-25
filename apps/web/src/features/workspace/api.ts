@@ -40,7 +40,7 @@ export type WorkspaceRootAddResult = { root: WorkspaceRoot; added: boolean; root
 export type WorkspaceOperation = { operation_id: string; state: "pending" | "opened" | "failed" | "outcome_unknown" | "not_found"; terminal: EmbeddedTerminal | null; error?: string | null };
 export type FileEntry = { name: string; relative_path: string; directory: boolean; openable: boolean };
 export type DirectoryEntries = { entries: FileEntry[]; truncated: boolean; has_more: boolean; snapshot_id?: string };
-export type TerminalOutput = { terminal: TerminalSummary; output: { from_sequence: number; to_sequence: number; text: string; gap_before: boolean; /** ADR0565: modes in effect at a gap; absent from older Hosts. */ restore?: string; ended: boolean } };
+export type TerminalOutput = { terminal: TerminalSummary; output: { from_sequence: number; to_sequence: number; text: string; gap_before: boolean; /** ADR0565: modes in effect at a gap; absent from older Hosts. */ restore?: string; /** ADR0590: the grid this text was produced for; absent from older Hosts. */ grid?: { rows: number; columns: number }; ended: boolean } };
 export type WorkspaceHostStatus = { foreground: "unknown" | "tool" | "shell"; input_ready?: boolean; tool_exit_count: number; foreground_sequence: number };
 export type WorkspaceStatus = { terminal_id: string; host_generation: string; shell_first: boolean; host: WorkspaceHostStatus | null };
 
