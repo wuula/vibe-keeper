@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { LazyMessageMarkdown as MessageMarkdown } from "../../components/LazyMessageMarkdown";
 import { Modal, Notice, copyText, type Announce } from "../../components/ui";
 import { translate as t } from "../../i18n";
+import { FontSizeControl, useEditorFontSize } from "../workbench/FontSizeControl";
 import { RemoteHttpError, relayMode, remoteErrorMessage, remoteRequest, type RemoteFileChunk, type RemoteFileLocation, type RemoteFileView } from "./remote";
 
 type Loaded = { path: string; view: RemoteFileView } | { path: string; error: string } | null;
@@ -118,12 +119,13 @@ export function RemoteFileViewer({ candidates, onClose, announce }: { candidates
     })();
     return () => controller.abort();
   }, [key]);
+  const fontSize = useEditorFontSize();
   const path = loaded?.path ?? candidates[0];
   const view = loaded && "view" in loaded ? loaded.view : null;
   const name = view?.name || path.split(/[\\/]/).filter(Boolean).at(-1) || path;
   return <Modal title={name} onClose={onClose} className="remote-file-viewer" dismissOnEscape>
-    <div className="remote-file-path"><code>{path}</code><button type="button" className="text-button" onClick={() => void copyText(path, announce)}>{t("复制路径")}</button></div>
-    <div className="remote-file-body">
+    <div className="remote-file-path"><code>{path}</code>{view?.kind === "text" ? <FontSizeControl touch /> : null}<button type="button" className="text-button" onClick={() => void copyText(path, announce)}>{t("复制路径")}</button></div>
+    <div className="remote-file-body" style={{ "--editor-font-size": `${fontSize}px` } as React.CSSProperties}>
       {!loaded ? <p className="remote-file-status" role="status">{t("正在读取文件…")}</p> : null}
       {loaded && "error" in loaded ? <Notice tone="danger">{loaded.error}</Notice> : null}
       {view?.kind === "image" && view.mime && view.data ? <img src={`data:${view.mime};base64,${view.data}`} alt={view.name} /> : null}

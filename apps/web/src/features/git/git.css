@@ -191,14 +191,14 @@
 .git-merge-body { flex:1 1 auto; min-height:0; overflow:auto; padding:6px 8px 24px; position:relative; }
 .git-merge-columns { display:grid; grid-template-columns:1fr 1.2fr 1fr; gap:6px; }
 .git-merge-heading { position:sticky; top:-6px; z-index:1; padding:4px 0; background:var(--bg-surface); color:var(--text-muted); font-weight:600; }
-.git-merge-clean, .git-merge-clean pre { margin:0; padding:2px 6px; color:var(--text-muted); font:var(--font-sm)/1.5 var(--mono, ui-monospace, monospace); white-space:pre-wrap; }
+.git-merge-clean, .git-merge-clean pre { margin:0; padding:2px 6px; color:var(--text-muted); font:var(--editor-font-size, 12.5px)/1.5 var(--mono, ui-monospace, monospace); white-space:pre-wrap; }
 .git-merge-clean.folded { display:flex; flex-direction:column; gap:2px; }
 .git-merge-conflict { margin:6px 0; padding:6px; border:1px solid var(--danger-text); border-radius:var(--radius-sm); background:color-mix(in srgb, var(--danger-text) 6%, transparent); }
 .git-merge-conflict.resolved { border-color:var(--success); background:color-mix(in srgb, var(--success) 6%, transparent); }
 .git-merge-side { display:flex; flex-direction:column; gap:4px; min-width:0; }
-.git-merge-side pre { flex:1 1 auto; margin:0; padding:4px 6px; border-radius:var(--radius-sm); background:var(--bg-subtle); font:var(--font-sm)/1.5 var(--mono, ui-monospace, monospace); white-space:pre-wrap; overflow-wrap:anywhere; }
+.git-merge-side pre { flex:1 1 auto; margin:0; padding:4px 6px; border-radius:var(--radius-sm); background:var(--bg-subtle); font:var(--editor-font-size, 12.5px)/1.5 var(--mono, ui-monospace, monospace); white-space:pre-wrap; overflow-wrap:anywhere; }
 .git-merge-result { display:flex; flex-direction:column; gap:4px; min-width:0; }
-.git-merge-result textarea { width:100%; box-sizing:border-box; resize:vertical; padding:4px 6px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--bg-surface); color:var(--text); font:var(--font-sm)/1.5 var(--mono, ui-monospace, monospace); }
+.git-merge-result textarea { width:100%; box-sizing:border-box; resize:vertical; padding:4px 6px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--bg-surface); color:var(--text); font:var(--editor-font-size, 12.5px)/1.5 var(--mono, ui-monospace, monospace); }
 .git-merge-actions { display:flex; flex-wrap:wrap; gap:4px; }
 .git-merge-actions .button, .git-merge-side .button { height:22px; padding:0 6px; font-size:var(--font-xs); align-self:flex-start; }
 .git-merge-sides { padding:12px; }

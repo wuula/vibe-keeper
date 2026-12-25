@@ -37,6 +37,9 @@ export type ShortcutId =
   | "editorReplace"
   | "toggleWordWrap"
   | "formatDocument"
+  | "increaseFontSize"
+  | "decreaseFontSize"
+  | "resetFontSize"
   | "diffNextChange"
   | "diffPrevChange"
   | "terminalFind";
@@ -97,6 +100,9 @@ export const SHORTCUT_DEFS: readonly ShortcutDefinition[] = [
   { id: "editorReplace", group: "editor", scope: "editor", label: () => t("编辑器替换"), defaults: { mac: "Alt+Meta+F", win: "Ctrl+H" } },
   { id: "toggleWordWrap", group: "editor", scope: "editor", label: () => t("切换自动换行"), defaults: { mac: "Alt+Z", win: "Alt+Z" } },
   { id: "formatDocument", group: "editor", scope: "editor", label: () => t("格式化文档"), defaults: { mac: "Alt+Shift+F", win: "Alt+Shift+F" } },
+  { id: "increaseFontSize", group: "editor", scope: "editor", label: () => t("增大字号"), defaults: { mac: "Meta+=", win: "Ctrl+=" } },
+  { id: "decreaseFontSize", group: "editor", scope: "editor", label: () => t("减小字号"), defaults: { mac: "Meta+-", win: "Ctrl+-" } },
+  { id: "resetFontSize", group: "editor", scope: "editor", label: () => t("恢复默认字号"), defaults: { mac: "Meta+0", win: "Ctrl+0" } },
   { id: "diffNextChange", group: "editor", scope: "diff", label: () => t("下一处 Git 改动"), defaults: { mac: "F7", win: "F7" } },
   { id: "diffPrevChange", group: "editor", scope: "diff", label: () => t("上一处 Git 改动"), defaults: { mac: "Shift+F7", win: "Shift+F7" } },
 

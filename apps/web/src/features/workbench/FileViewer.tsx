@@ -21,6 +21,7 @@ import { createCodeView, revealPosition, type CodeCursor, type CodeIndent } from
 import { AUTO_SAVE_DELAY_MS, editorPreferences, subscribeEditorPreferences } from "./editorPreferences";
 import { shortcutLabel, shortcutPlatform, subscribeShortcuts, useShortcutOverrides } from "../shortcuts/shortcuts";
 import { WrapToggle } from "./WrapToggle";
+import { FontSizeControl, fontSizeKeyDown } from "./FontSizeControl";
 import { FindButton } from "./FindButton";
 import { ToolbarChoice, ToolbarIcon, ToolbarMenu, ToolbarMenuItem } from "./ToolbarMenu";
 import { activeSymbolAtLine, extractSymbols, symbolKindBadge } from "./symbols";
@@ -476,7 +477,7 @@ export default function FileViewer({ tab, announce, onDirtyChange, reveal, onOpe
       ...(git.length ? ["separator" as const, { label: "Git", onSelect: () => {}, submenu: git }] : []),
     ];
   };
-  return <div ref={viewerRef} tabIndex={-1} className="file-viewer" role="region" aria-label={t("文件「{name}」", { name: tab.name })}>
+  return <div ref={viewerRef} tabIndex={-1} className="file-viewer" onKeyDown={fontSizeKeyDown} role="region" aria-label={t("文件「{name}」", { name: tab.name })}>
     <div className="file-viewer-bar">
       <span className="file-viewer-path" title={`${tab.rootPath.replace(/[\\/]+$/, "")}/${tab.relative}`}>{/* M11-T35: code views show the path once, in the breadcrumbs below. */}{showCode ? null : tab.relative}{dirty ? <span className="file-viewer-dirty" aria-label={t("未保存")}> ●</span> : null}</span>
       <span className="file-viewer-meta">{details}</span>
@@ -487,6 +488,7 @@ export default function FileViewer({ tab, announce, onDirtyChange, reveal, onOpe
         if (next === "split" && editor) setLiveMarkdown(editor.state.doc.toString());
         setMode(next);
       }} options={[{ value: "source", icon: "edit", label: t("编辑") }, { value: "split", icon: "split", label: t("分屏") }, { value: "preview", icon: "eye", label: t("预览") }]} /> : null}
+      {text || file?.kind === "too_large" ? <FontSizeControl /> : null}
       {showCode ? <FindButton view={() => view.current} /> : null}
       {showCode ? <WrapToggle wrap={wrap} /> : null}
       {editable ? <ToolbarIcon icon="save" className={`file-viewer-save${dirty ? " is-dirty" : ""}`} label={saving ? t("正在保存…") : t("保存")} shortcut={saveKey} disabled={!dirty || saving || !showCode} onClick={() => void save()} /> : null}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Compartment } from "@codemirror/state";
 import { MergeView, diff, goToNextChunk, goToPreviousChunk, unifiedMergeView, type DiffConfig } from "@codemirror/merge";
 import { EditorView, keymap } from "@codemirror/view";
+import { FontSizeControl, fontSizeKeyDown } from "./FontSizeControl";
 import { ToolbarChoice, ToolbarIcon, ToolbarMenu, ToolbarMenuItem } from "./ToolbarMenu";
 import { translate as t } from "../../i18n";
 import { getShortcut, shortcutLabel, shortcutPlatform, subscribeShortcuts, toCodeMirrorKey, useShortcutOverrides } from "../shortcuts/shortcuts";
@@ -142,13 +143,14 @@ export default function CompareView({ tab }: { tab: CompareTabModel }) {
   const nextKey = shortcutLabel("diffNextChange", shortcutPlatform());
   const unavailable = loaded && (loaded.left.kind !== "text" || loaded.right.kind !== "text");
 
-  return <section className="git-diff" aria-label={tab.title}>
+  return <section className="git-diff" onKeyDown={fontSizeKeyDown} aria-label={tab.title}>
     <div className="git-diff-toolbar" role="toolbar" aria-label={t("文件对比工具栏")}>
       {/* ADR0463: icon toolbar; whitespace and reload are in "More actions". */}
       <ToolbarChoice label={t("布局")} value={layout} onChange={setLayout} options={[{ value: "split", icon: "split", label: t("并排") }, { value: "unified", icon: "rows", label: t("合并") }]} />
       <ToolbarIcon icon="chevron" className="git-diff-prev" label={t("上一处改动")} shortcut={prevKey} onClick={() => move(false)} />
       <ToolbarIcon icon="chevron" className="git-diff-next" label={t("下一处改动")} shortcut={nextKey} onClick={() => move(true)} />
       <span className="git-diff-spacer" />
+      <FontSizeControl />
       <ToolbarIcon icon="switch" label={t("交换左右")} pressed={swapped} onClick={() => setSwapped(v => !v)} />
       <ToolbarMenu>
         <ToolbarMenuItem icon="filter" label={t("忽略空白")} pressed={ignoreWhitespace} onClick={() => setIgnoreWhitespace(v => !v)} />

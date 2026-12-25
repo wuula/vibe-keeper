@@ -7,6 +7,7 @@ import { decodeBase64Text } from "./blobText";
 import { rootRelative } from "./changeList";
 import { autoResolve, choose, conflictsOf, joinResult, parseMerged, type MergeChoice, type MergeSegment } from "./mergeModel";
 import { gitWriteError } from "./writeErrors";
+import { FontSizeControl, fontSizeKeyDown } from "../workbench/FontSizeControl";
 import { ToolbarIcon, ToolbarMenu, ToolbarMenuItem } from "../workbench/ToolbarMenu";
 import "./git.css";
 import "./messages";
@@ -143,7 +144,7 @@ export default function MergeEditor({ tab, onDirtyChange }: { tab: MergeTabModel
   };
 
   let conflictIndex = -1;
-  return <section className="git-merge" aria-label={t("合并「{name}」", { name: tab.path })}>
+  return <section className="git-merge" onKeyDown={fontSizeKeyDown} aria-label={t("合并「{name}」", { name: tab.path })}>
     <div className="git-merge-toolbar" role="toolbar" aria-label={t("合并工具栏")}>
       {loaded?.kind === "text" ? <>
         <span className="git-merge-count" role="status">{conflicts.length ? t("{total} 处冲突，还剩 {left} 处", { total: conflicts.length, left: remaining }) : t("没有需要手动处理的冲突")}</span>
@@ -154,6 +155,7 @@ export default function MergeEditor({ tab, onDirtyChange }: { tab: MergeTabModel
         <ToolbarIcon icon="wand" label={t("自动解决简单冲突")} title={`${t("自动解决简单冲突")}：${t("只处理确定的情况：两侧相同、只差空白、一侧未改或只新增导入")}`} disabled={!remaining} onClick={wand} />
         {beforeWand ? <ToolbarIcon icon="undo" label={t("撤销自动解决")} onClick={undoWand} /> : null}
         <span className="git-diff-spacer" />
+        <FontSizeControl />
         <ToolbarIcon icon="save" className={dirty ? "is-dirty" : ""} label={t("保存")} disabled={busy || !dirty} onClick={() => void save(false)} />
         <button type="button" className={`button ${remaining ? "subtle" : "primary"}`} disabled={busy} title={remaining ? t("还有未处理的冲突，保存后它们保留基础版本") : undefined} onClick={() => void save(true)}>{t("保存并标记已解决")}</button>
       </> : null}

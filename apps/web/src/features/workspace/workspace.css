@@ -763,6 +763,9 @@
 .file-viewer-conflict .button { height:26px; min-height:26px; padding:0 10px; font-size:var(--font-sm); }
 .file-viewer>.notice { margin:8px 14px 0; }
 .file-viewer-body { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:hidden; }
+/* ADR0587: text size buttons, and rendered Markdown following the shared text size. */
+.font-size-control { display:inline-flex; flex:0 0 auto; gap:1px; }
+.font-size-control .icon-button { font-size:var(--font-xs); font-weight:600; white-space:nowrap; }
 .file-viewer-code { flex:1; min-height:0; overflow:hidden; }
 .file-viewer-single { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; }
 .file-viewer-code .cm-editor { height:100%; }

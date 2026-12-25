@@ -34,7 +34,7 @@ export function EditorDisplaySettings() {
     <SettingsGroup title={t("代码显示")}>
       <SettingsCard>
         <section className="settings-item" aria-label={t("编辑器字号")}>
-          <SettingsRow title={t("编辑器字号")} hint={t("所有代码与临时文本编辑器即时生效（11–20px）。")}
+          <SettingsRow title={t("编辑器字号")} hint={t("所有内置打开的文本即时生效（11–20px），也可在文件上方用 A−/A+ 调整。")}
             control={<span className="editor-pref-stepper">
               <button type="button" className="icon-button" aria-label={t("减小编辑器字号")} disabled={prefs.fontSize <= EDITOR_FONT_SIZE_RANGE.min} onClick={() => setEditorPreferences({ fontSize: prefs.fontSize - 0.5 })}>−</button>
               <output aria-label={t("当前编辑器字号")}>{prefs.fontSize}px</output>

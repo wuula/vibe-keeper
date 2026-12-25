@@ -963,7 +963,14 @@ label.settings-row { cursor:pointer; }
 .remote-file-body { flex:1; min-height:0; overflow:auto; }
 .remote-file-body img { display:block; max-width:100%; height:auto; margin:0 auto; }
 .remote-file-video { display:block; width:100%; max-height:calc(100dvh - 140px); margin:0 auto; background:#000; border-radius:var(--radius-sm); }
-.remote-file-text { margin:0; font-size:var(--font-sm); line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+.file-viewer-markdown, .remote-file-markdown { font-size:var(--editor-font-size); }
+.file-viewer-markdown > .message-markdown { font-size:1.28em; }
+.remote-file-markdown > .message-markdown { font-size:1.12em; }
+.remote-file-markdown .message-markdown p { font-size:inherit; }
+.file-viewer-markdown .markdown-code pre, .remote-file-markdown .markdown-code pre { font-size:var(--editor-font-size); }
+.font-size-control.touch { display:inline-flex; flex:none; gap:4px; }
+.font-size-control.touch .icon-button { min-width:44px; min-height:44px; font-size:var(--font-md); }
+.remote-file-text { margin:0; font-size:var(--editor-font-size); line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
 .remote-file-status { color:var(--text-muted); }
 .chat-composer textarea { min-width:0; }
 

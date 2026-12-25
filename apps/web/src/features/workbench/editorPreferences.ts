@@ -68,6 +68,9 @@ export function setEditorPreferences(change: Partial<EditorPreferences>, target:
   try { target?.setItem(EDITOR_PREFERENCES_KEY, JSON.stringify(current)); } catch { /* in-memory only */ }
   for (const listener of [...listeners]) listener();
 }
+/** ADR0587: steps the shared text size by `delta` px; 0 restores the default. */
+export const changeEditorFontSize = (delta: number, target: PreferenceStorage | null = storage()) =>
+  setEditorPreferences({ fontSize: delta === 0 ? EDITOR_FONT_SIZE_RANGE.default : editorPreferences().fontSize + delta }, target);
 export const toggleEditorWrap = () => setEditorPreferences({ wrap: !editorPreferences().wrap });
 /**
  * ADR0505: "restore defaults" on the Editor page resets only what that page shows — auto save,

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { EditorState, EditorSelection } from "@codemirror/state";
 import { cursorOf } from "./codeView";
-import { DEFAULT_EDITOR_PREFERENCES, EDITOR_PREFERENCES_KEY, detectIndent, editorPreferences, loadEditorPreferences, resetEditorPreferences, resetEditorPreferencesForTest, setEditorPreferences, subscribeEditorPreferences, type PreferenceStorage } from "./editorPreferences";
+import { changeEditorFontSize, DEFAULT_EDITOR_PREFERENCES, EDITOR_PREFERENCES_KEY, detectIndent, editorPreferences, loadEditorPreferences, resetEditorPreferences, resetEditorPreferencesForTest, setEditorPreferences, subscribeEditorPreferences, type PreferenceStorage } from "./editorPreferences";
 
 function memory(initial: Record<string, string> = {}): PreferenceStorage & { values: Record<string, string> } {
   const values = { ...initial };
@@ -51,6 +51,18 @@ describe("ADR0445/ADR0460 editor preferences", () => {
     expect(detectIndent("fn main() {\n    let a = 1;\n    if a {\n        b();\n    }\n}\n")).toEqual({ unit: "    ", label: { kind: "spaces", size: 4 } });
     expect(detectIndent("func main() {\n\tif a {\n\t\tb()\n\t}\n}\n")).toEqual({ unit: "\t", label: { kind: "tab" } });
     expect(detectIndent("one\ntwo\n")).toEqual({ unit: "    ", label: { kind: "spaces", size: 4 } });
+  });
+
+  it("ADR0587 steps the shared text size within its range and resets it", () => {
+    const store = memory();
+    changeEditorFontSize(1, store);
+    expect(loadEditorPreferences(store).fontSize).toBe(13.5);
+    changeEditorFontSize(50, store);
+    expect(editorPreferences().fontSize).toBe(20);
+    changeEditorFontSize(-50, store);
+    expect(editorPreferences().fontSize).toBe(11);
+    changeEditorFontSize(0, store);
+    expect(loadEditorPreferences(store).fontSize).toBe(12.5);
   });
 
   it("reports the cursor as 1-based line and column with the number of cursors", () => {

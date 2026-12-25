@@ -11,6 +11,7 @@ import { gitBlob, type GitRepoTarget, type GitRepository } from "./api";
 import { rootRelative } from "./changeList";
 import { DIFF_MODES, MODE_LAYERS, decodeBase64Text, lineChanges, normalizeNewlines, type DiffLayer, type DiffMode } from "./diffModel";
 import { diffDraft, dropDiffDraft, keepDiffDraft } from "./diffDrafts";
+import { FontSizeControl, fontSizeKeyDown } from "../workbench/FontSizeControl";
 import { ToolbarChoice, ToolbarIcon, ToolbarMenu, ToolbarMenuItem } from "../workbench/ToolbarMenu";
 import "./git.css";
 import "./messages";
@@ -250,7 +251,7 @@ export default function DiffView({ tab, onDirtyChange, onOpenFile }: {
   useShortcutOverrides();
   const prevKey = shortcutLabel("diffPrevChange", shortcutPlatform());
   const nextKey = shortcutLabel("diffNextChange", shortcutPlatform());
-  return <section className="git-diff" aria-label={t("「{name}」的改动", { name: tab.path })}>
+  return <section className="git-diff" onKeyDown={fontSizeKeyDown} aria-label={t("「{name}」的改动", { name: tab.path })}>
     <div className="git-diff-toolbar" role="toolbar" aria-label={t("改动对比工具栏")}>
       {tab.commit ? <span className="git-diff-commit">{tab.commit.base ? `${tab.commit.base.slice(0, 7)} → ${tab.commit.oid.slice(0, 7)}` : tab.commit.oid.slice(0, 7)}</span> : <select aria-label={t("对比的版本")} value={mode} disabled={dirty} title={dirty ? t("请先保存或放弃修改") : undefined} onChange={event => setMode(event.target.value as DiffMode)}>
         {DIFF_MODES.map(value => <option key={value} value={value}>{modeName(value)}</option>)}
@@ -260,6 +261,7 @@ export default function DiffView({ tab, onDirtyChange, onOpenFile }: {
       <ToolbarIcon icon="chevron" className="git-diff-prev" label={t("上一处改动")} shortcut={prevKey} onClick={() => move(false)} />
       <ToolbarIcon icon="chevron" className="git-diff-next" label={t("下一处改动")} shortcut={nextKey} onClick={() => move(true)} />
       <span className="git-diff-spacer" />
+      <FontSizeControl />
       {editable ? <ToolbarIcon icon="save" className={dirty ? "is-dirty" : ""} label={saveState.busy ? t("正在保存…") : t("保存")} disabled={!dirty || saveState.busy} onClick={() => void saveRef.current()} /> : null}
       {relative !== null ? <ToolbarIcon icon="file" label={t("打开文件")} onClick={() => onOpenFile(tab.root, relative)} /> : null}
       <ToolbarMenu>

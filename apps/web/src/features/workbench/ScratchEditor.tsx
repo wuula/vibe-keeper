@@ -7,6 +7,7 @@ import type { FileReveal } from "./FileViewer";
 import { editorPreferences, subscribeEditorPreferences } from "./editorPreferences";
 import { shortcutLabel, shortcutPlatform, useShortcutOverrides } from "../shortcuts/shortcuts";
 import { WrapToggle } from "./WrapToggle";
+import { FontSizeControl, fontSizeKeyDown } from "./FontSizeControl";
 import { FindButton } from "./FindButton";
 import type { EditorView } from "@codemirror/view";
 import { editScratch, flushScratch, loadedScratch, scratchStatus, scratchStored, scratchText, subscribeScratch } from "./scratchTexts";
@@ -75,11 +76,12 @@ export default function ScratchEditor({ index, title, onSaveAs, reveal }: { inde
   const statusText = status === "pending" || status === "saving" ? t("正在自动保存…")
     : status === "failed" ? t("自动保存失败，内容仍在编辑器中，继续编辑会重试。")
     : status === "too_large" ? t("内容超过 2MB，无法自动保存。") : t("已自动保存");
-  return <div className="file-viewer scratch-editor" role="region" aria-label={t("临时文本「{name}」", { name: title })}>
+  return <div className="file-viewer scratch-editor" onKeyDown={fontSizeKeyDown} role="region" aria-label={t("临时文本「{name}」", { name: title })}>
     <div className="file-viewer-bar">
       <span className="file-viewer-path" title={saveAsKey ? t("临时文本自动保存在应用目录中，可用 {key} 另存为到其他位置。", { key: saveAsKey }) : t("临时文本自动保存在应用目录中，可在标签菜单中另存为到其他位置。")}>{title}</span>
       {cursor ? <span className="file-viewer-meta file-viewer-cursor">{cursor.selections > 1 ? t("{count} 个光标", { count: cursor.selections }) : t("行 {line}，列 {column}", { line: cursor.line, column: cursor.column })}</span> : null}
       <span className={`file-viewer-meta${status === "failed" || status === "too_large" ? " scratch-status-warning" : ""}`} role="status">{t("临时文本")} · {statusText}</span>
+      {text !== null && !failed ? <FontSizeControl /> : null}
       {text !== null && !failed ? <FindButton view={() => view.current} /> : null}
       {text !== null && !failed ? <WrapToggle wrap={wrap} /> : null}
     </div>
