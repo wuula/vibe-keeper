@@ -69,13 +69,24 @@ Add a model configuration on the phone, then start a session with it:
 
 ## Status
 
-Development preview. **There are no downloadable installers yet**, so you need to run it from source.
+Development preview. Download an installer or run it from source.
 
 | Platform | Status |
 |---|---|
 | macOS 13+ | Main development and test platform |
 | Windows 10 22H2 / 11 x64 | Builds; features not yet verified on real devices |
 | Linux | Not supported |
+
+## Install
+
+Download it from [Releases](https://github.com/wuula/vibe-keeper/releases). Do not use installers from anywhere else.
+
+**The installers are not signed yet**, so your system blocks the first launch until you allow it:
+
+- **macOS**: drag the app to Applications, open it once and choose "Done" in the warning. Then go to System Settings → Privacy & Security, scroll down and choose "Open Anyway". You should only need to do this once: later versions install from Settings → About inside the app, and your built-in terminals keep running.
+- **Windows**: if "Windows protected your PC" appears, choose "More info → Run anyway". Updates are downloaded and installed by hand for now, so the prompt may appear again.
+
+If you would rather check first, compare the file with the SHA-256 manifest in Releases, or run it from source.
 
 ## Run from source
 

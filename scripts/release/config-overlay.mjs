@@ -15,6 +15,10 @@ if (process.argv[2] === "--host-name") {
   process.stdout.write(JSON.stringify({
     bundle: {
       externalBin: ["binaries/vibe-keeper", "binaries/vibe-service", `binaries/${hostName}`],
+      // Set by build-macos.sh when the release keys are available.
+      ...(process.env.VIBE_SIGNING_IDENTITY
+        ? { createUpdaterArtifacts: true, macOS: { signingIdentity: process.env.VIBE_SIGNING_IDENTITY } }
+        : {}),
     },
   }));
 }

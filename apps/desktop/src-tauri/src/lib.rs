@@ -45,6 +45,7 @@ use notification_content::{ReplyRead, ReplyReader, TerminalTarget};
 
 const SERVICE_START_TIMEOUT: Duration = Duration::from_secs(5);
 const SERVICE_START_POLL: Duration = Duration::from_millis(50);
+const SERVICE_STOP_TIMEOUT: Duration = Duration::from_secs(15);
 
 static SERVICE_START_LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
 
@@ -1158,6 +1159,38 @@ async fn ensure_service_client() -> Result<ServiceClient, ServiceClientError> {
     }
 }
 
+/// Runs `replace` while no Service is running and none can be started from here (ADR0585).
+/// Built-in terminals live in their own Hosts and are not touched.
+async fn with_service_stopped(
+    replace: impl FnOnce() -> Result<(), String> + Send + 'static,
+) -> Result<(), String> {
+    let lock = SERVICE_START_LOCK.get_or_init(|| tokio::sync::Mutex::new(()));
+    let _guard = lock.lock().await;
+    match ServiceClient::connect_current_user(ComponentKind::Desktop).await {
+        Ok(client) => {
+            client
+                .stop_for_update()
+                .await
+                .map_err(|_| "service_busy".to_owned())?;
+        }
+        Err(error) if service_startable(&error) => {}
+        Err(_) => return Err("service_busy".into()),
+    }
+    let deadline = tokio::time::Instant::now() + SERVICE_STOP_TIMEOUT;
+    while !matches!(
+        ServiceClient::connect_current_user(ComponentKind::Desktop).await,
+        Err(error) if service_startable(&error)
+    ) {
+        if tokio::time::Instant::now() >= deadline {
+            return Err("service_busy".into());
+        }
+        tokio::time::sleep(SERVICE_START_POLL).await;
+    }
+    tokio::task::spawn_blocking(replace)
+        .await
+        .map_err(|_| "install_failed".to_owned())?
+}
+
 #[cfg(target_os = "macos")]
 fn desktop_tool_path(
     home: &std::path::Path,
@@ -1343,7 +1376,7 @@ fn degraded_snapshot() -> AppSnapshot {
     }
 }
 
-fn desktop_builder() -> tauri::Builder<tauri::Wry> {
+fn desktop_builder(config: &tauri::Config) -> tauri::Builder<tauri::Wry> {
     #[cfg(target_os = "macos")]
     let release_platform = release_updates::ReleasePlatform::Mac;
     #[cfg(target_os = "windows")]
@@ -1354,6 +1387,10 @@ fn desktop_builder() -> tauri::Builder<tauri::Wry> {
         tauri::Builder::default().manage(release_updates::ReleaseUpdates::new(release_platform));
     #[cfg(target_os = "windows")]
     let builder = builder.plugin(tauri_plugin_notification::init());
+    // Development builds carry no update key, so the plugin would refuse to start.
+    if release_updates::updater_configured(config) {
+        return builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
     builder
 }
 
@@ -1371,11 +1408,14 @@ pub fn run() {
             .ok()
             .map(|config| config.state_root().to_path_buf()),
     );
-    desktop_builder()
+    let context = app_context();
+    desktop_builder(context.config())
         .manage(attention::SharedAttention::default())
         .setup(|app| {
             notifications::initialize(app.handle());
             attention::start(app.handle());
+            #[cfg(feature = "local-update-test")]
+            release_updates::run_update_test(app.handle());
             vibe_platform::prewarm_project_directory_picker(current_locale());
             #[cfg(target_os = "macos")]
             workspace::install_save_as_menu(app.handle())?;
@@ -1387,7 +1427,7 @@ pub fn run() {
             mini::restore_main_after_mini(window, event);
         })
         .invoke_handler(desktop_handlers())
-        .build(app_context())
+        .build(context)
         .expect("failed to build Vibe Keeper desktop")
         .run(|app, event| {
             // ADR0512: a Dock click brings back a main window the mini window hid.
@@ -1409,6 +1449,7 @@ fn desktop_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send 
         release_updates::release_update_info,
         release_updates::release_update_check,
         release_updates::release_update_open,
+        release_updates::release_update_install,
         codex_title::codex_title_config_status,
         codex_title::codex_title_config_enable,
         claude_integration::claude_integration_status,

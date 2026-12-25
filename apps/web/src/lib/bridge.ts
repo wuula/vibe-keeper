@@ -6,7 +6,7 @@ import { translate as t } from "../i18n";
 export const isTauri =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-export type ReleaseUpdateInfo = { currentVersion: string; repository: string | null; releasesUrl: string | null; automaticChecks: boolean };
+export type ReleaseUpdateInfo = { currentVersion: string; repository: string | null; releasesUrl: string | null; automaticChecks: boolean; installable: boolean };
 export type ReleaseUpdate = { version: string; tag: string; notes: string };
 export type ReleaseUpdateResult = { status: "available" | "up_to_date" | "no_release"; release: ReleaseUpdate | null };
 
@@ -23,6 +23,12 @@ export function checkReleaseUpdate(): Promise<ReleaseUpdateResult> {
 export function openReleasePage(tag: string | null = null): Promise<void> {
   requireNativeBridge();
   return invoke("release_update_open", { tag });
+}
+
+/** Resolves only on failure to restart; a successful update replaces and restarts the app. */
+export function installRelease(tag: string): Promise<void> {
+  requireNativeBridge();
+  return invoke("release_update_install", { tag });
 }
 
 export async function loadSnapshot(): Promise<AppSnapshot> {

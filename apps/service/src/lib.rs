@@ -1026,6 +1026,14 @@ impl ServiceClient {
         self.call("system.shutdown", serde_json::json!({})).await
     }
 
+    /// Stops the Service so an update can replace its files (ADR0585). Unlike
+    /// [`Self::system_shutdown`] the exit strategy is not applied: guards stay on and
+    /// built-in terminals keep running in their own Hosts.
+    pub async fn stop_for_update(&self) -> Result<SystemShutdownResult, ServiceClientError> {
+        self.call("system.stop_for_update", serde_json::json!({}))
+            .await
+    }
+
     /// Lists persisted terminal summaries.
     ///
     /// # Errors
@@ -1524,6 +1532,28 @@ async fn dispatch(
             },
             Err(error) => (Response::failure(request.request_id, error), false),
         },
+        "system.stop_for_update" => {
+            if !peer
+                .as_ref()
+                .is_some_and(|hello| hello.component == ComponentKind::Desktop)
+            {
+                return (
+                    failure(
+                        request,
+                        ErrorCode::Forbidden,
+                        "component cannot update the service",
+                    ),
+                    false,
+                );
+            }
+            match require_empty_params(request) {
+                Ok(()) => (
+                    success(request, SystemShutdownResult { accepted: true }),
+                    true,
+                ),
+                Err(error) => (Response::failure(request.request_id, error), false),
+            }
+        }
         "system.shutdown" => {
             let authorized = peer.as_ref().is_some_and(|hello| {
                 matches!(hello.component, ComponentKind::Desktop | ComponentKind::Cli)

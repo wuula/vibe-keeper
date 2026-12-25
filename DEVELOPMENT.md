@@ -57,4 +57,8 @@ See the [script index](scripts/README.md) for the other tools.
 
 ## Packaging
 
-`scripts/release/build-macos.sh` and `scripts/release/build-windows.ps1` build unsigned preview packages from a clean working tree. Set `VIBE_UPDATE_REPOSITORY=owner/repo` to choose the GitHub repository used by the in-app version check.
+`scripts/release/build-macos.sh` and `scripts/release/build-windows.ps1` build preview packages from a clean working tree. Set `VIBE_UPDATE_REPOSITORY=owner/repo` to choose the GitHub repository used by the in-app version check.
+
+macOS builds use a fixed self-signed certificate and an update key when they exist. Create them once with `scripts/release/create-release-keys.sh`; they are stored outside the repository, so back them up. The public update key belongs in `apps/desktop/src-tauri/tauri.release.macos.conf.json`. Without the keys, the build still works but cannot update from inside the app.
+
+The release workflow reads the same keys from the repository secrets `MACOS_CERT_P12` (base64), `MACOS_CERT_PASSWORD`, `UPDATE_KEY` and `UPDATE_KEY_PASSWORD`. Every release needs a higher version number, or existing installs will not offer it.

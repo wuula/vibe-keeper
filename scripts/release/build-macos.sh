@@ -19,6 +19,39 @@ commit=$(git rev-parse HEAD)
 export VIBE_BUILD_COMMIT="$commit"
 export VIBE_RELEASE_TARGET=universal-apple-darwin
 export VIBE_RELEASE_ARCH=universal
+
+# Release keys come from create-release-keys.sh (a directory locally, secrets in CI). Without them
+# the build still works, but it is ad-hoc signed and cannot be installed as an in-app update.
+keys="${VIBE_RELEASE_KEYS:-$HOME/.vibe-keeper-release}"
+if [ -f "$keys/certificate.p12" ] && [ -f "$keys/update.key" ]; then
+  work=$(mktemp -d)
+  keychain="$work/signing.keychain-db"
+  previous_keychains=$(security list-keychains -d user)
+  restore_keychains() {
+    # The list is printed as quoted paths, one per line.
+    printf '%s\n' "$previous_keychains" | xargs security list-keychains -d user -s
+    security delete-keychain "$keychain" 2>/dev/null || true
+    rm -rf "$work"
+  }
+  trap restore_keychains EXIT
+  trap 'exit 1' INT TERM HUP
+  keychain_password=$(openssl rand -hex 16)
+  security create-keychain -p "$keychain_password" "$keychain"
+  security set-keychain-settings -lut 7200 "$keychain"
+  security unlock-keychain -p "$keychain_password" "$keychain"
+  security import "$keys/certificate.p12" -k "$keychain" \
+    -P "$(cat "$keys/certificate-password.txt")" -T /usr/bin/codesign >/dev/null
+  security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+    -k "$keychain_password" "$keychain" >/dev/null
+  printf '%s\n' "$previous_keychains" | xargs security list-keychains -d user -s "$keychain"
+  export VIBE_SIGNING_IDENTITY="Vibe Keeper Release"
+  TAURI_SIGNING_PRIVATE_KEY=$(cat "$keys/update.key")
+  TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$(cat "$keys/update-key-password.txt")
+  export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+else
+  echo "release keys not found in $keys: building without a fixed signature or update archive" >&2
+fi
+
 bundle_config=$(node scripts/release/config-overlay.mjs)
 host_name=$(node scripts/release/config-overlay.mjs --host-name)
 
@@ -26,12 +59,19 @@ npm --prefix apps/web exec tauri -- build \
   --ci \
   --target "$VIBE_RELEASE_TARGET" \
   --config apps/desktop/src-tauri/tauri.release.macos.conf.json \
-  --config "$bundle_config"
+  --config "$bundle_config" ${VIBE_BUILD_EXTRA_ARGS:-}
 
 bundle_root="$repo_root/target/$VIBE_RELEASE_TARGET/release/bundle"
 app="$bundle_root/macos/Vibe Keeper.app"
 desktop="$app/Contents/MacOS/vibe-desktop"
 node scripts/release/verify-macos-app.mjs "$app"
+if [ -n "${VIBE_SIGNING_IDENTITY:-}" ]; then
+  codesign -dvv "$app" 2>&1 | grep -Fx "Authority=$VIBE_SIGNING_IDENTITY" >/dev/null || {
+    echo "release build failed: the app is not signed with $VIBE_SIGNING_IDENTITY" >&2
+    exit 1
+  }
+  node scripts/release/update-manifest.mjs "$bundle_root/macos"
+fi
 service="$app/Contents/MacOS/vibe-service"
 cli="$app/Contents/MacOS/vibe-keeper"
 host="$app/Contents/MacOS/$host_name"

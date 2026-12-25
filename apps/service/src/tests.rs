@@ -624,6 +624,13 @@ async fn protocol_mismatch_and_host_shutdown_are_rejected_without_side_effects()
         serde_json::to_value(client_hello(ComponentKind::Cli)).expect("hello params"),
     );
     let _ = success_result(exchange(desktop.as_ref(), &hello).await, hello.request_id);
+    for client in [host.as_ref(), desktop.as_ref()] {
+        let stop = request("system.stop_for_update", json!({}));
+        match exchange(client, &stop).await {
+            Response::Failure(failure) => assert_eq!(failure.error.code, ErrorCode::Forbidden),
+            Response::Success(_) => panic!("only the Desktop may stop the Service for an update"),
+        }
+    }
     let shutdown = request("system.shutdown", json!({}));
     let _ = success_result(
         exchange(desktop.as_ref(), &shutdown).await,

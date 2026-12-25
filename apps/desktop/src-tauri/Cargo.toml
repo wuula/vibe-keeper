@@ -21,6 +21,7 @@ vibe-platform = { path = "../../../crates/platform" }
 vibe-i18n = { path = "../../../crates/i18n" }
 vibe-protocol = { path = "../../../crates/protocol" }
 vibe-service = { path = "../../service" }
+tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "zip"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 tauri-plugin-notification = "=2.4.0"
@@ -29,6 +30,10 @@ tauri-plugin-notification = "=2.4.0"
 http = "1"
 # Deterministic virtual time for the bounded notification retry tests.
 tokio = { workspace = true, features = ["test-util"] }
+
+[features]
+# Reads updates from a local test server. Never enabled for a release.
+local-update-test = []
 
 [lints]
 workspace = true

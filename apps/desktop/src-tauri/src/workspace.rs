@@ -799,6 +799,10 @@ pub(super) async fn workspace_close_discarding(window: tauri::WebviewWindow) -> 
         .map_err(|_| "window could not be closed".to_owned())
 }
 
+pub(super) fn has_unsaved_edits() -> bool {
+    UNSAVED_EDITS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// Window-event hook: hold a main-window close while edits are unsaved and let the Web ask.
 pub(super) fn hold_close_with_unsaved_edits(window: &tauri::Window, event: &tauri::WindowEvent) {
     use tauri::Emitter as _;

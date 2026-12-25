@@ -14,4 +14,4 @@ The project is a development preview. Only the latest code on `main` receives fi
 - **LAN and self-hosted HTTP entries are not encrypted.** Others on the network may be able to read pairing codes, cookies, conversations and any API keys you view or enter on the phone. Prefer Tailscale with HTTPS.
 - **The Cloudflare relay runs in your own account** and its messages are end-to-end encrypted. The phone web page is served by that account's Worker, so whoever controls the account can alter the page.
 - **Some features send content to third parties.** Chat and push notifications can include project paths and reply excerpts. Translation sends the chosen text to the model service you select.
-- **Preview packages are unsigned.** The SHA-256 manifest shows whether files match, not who published them.
+- **Preview packages are not signed by Apple or Microsoft.** The SHA-256 manifest shows whether files match, not who published them. On macOS, updates installed from inside the app are checked against the project's own update key first.
