@@ -4,6 +4,15 @@ use std::fs::FileTimes;
 
 const DAY: u64 = 24 * 60 * 60 * 1000;
 const NOW: u64 = 1_800_000_000_000;
+// A path without a drive is not absolute on Windows, and such records are never listed.
+#[cfg(windows)]
+const APP: &str = "C:/work/app";
+#[cfg(not(windows))]
+const APP: &str = "/work/app";
+#[cfg(windows)]
+const SITE: &str = "C:/work/site";
+#[cfg(not(windows))]
+const SITE: &str = "/work/site";
 
 fn id(number: u128) -> Uuid {
     Uuid::from_u128(number)
@@ -34,13 +43,12 @@ fn claude(home: &Path, number: u128, records: &[Value], at_ms: u64) -> PathBuf {
 }
 
 fn question(text: &str) -> Value {
-    json!({"type":"user","cwd":"/work/app","entrypoint":"cli","message":{"role":"user","content":text}})
+    json!({"type":"user","cwd":APP,"entrypoint":"cli","message":{"role":"user","content":text}})
 }
 
 fn codex(home: &Path, name: &str, number: u128, source: &Value, text: Option<&str>, at_ms: u64) {
-    let mut records = vec![
-        json!({"type":"session_meta","payload":{"id":id(number),"cwd":"/work/app","source":source}}),
-    ];
+    let mut records =
+        vec![json!({"type":"session_meta","payload":{"id":id(number),"cwd":APP,"source":source}})];
     records.extend(
         text.map(
             |text| json!({"type":"event_msg","payload":{"type":"user_message","message":text}}),
@@ -119,7 +127,7 @@ fn claude_lists_conversations_with_their_title_and_first_directory() {
     );
     let sessions = list(&mut PastSessionIndex::default(), ToolKind::Claude, home);
     assert_eq!(titles(&sessions), ["first question", "mine"]);
-    assert_eq!(sessions[0].working_directory, Path::new("/work/app"));
+    assert_eq!(sessions[0].working_directory, Path::new(APP));
     assert_eq!(sessions[0].updated_at_ms, NOW - 1);
 }
 
@@ -201,7 +209,7 @@ fn pi_uses_the_chosen_name_or_the_first_question() {
         ),
         (3, vec![]),
     ] {
-        let mut records = vec![json!({"type":"session","id":id(number),"cwd":"/work/app"})];
+        let mut records = vec![json!({"type":"session","id":id(number),"cwd":APP})];
         records.extend(tail);
         write(
             &home.join(format!(
@@ -230,6 +238,7 @@ fn agy_lists_readable_top_level_conversations() {
              parent_conversation_id TEXT);",
         )
         .unwrap();
+    let workspaces = json!([format!("file:///{}", APP.trim_start_matches('/'))]).to_string();
     for (number, title, parent, transcript) in [
         (1, "titled", "", true),
         (2, "", "", true),
@@ -239,8 +248,8 @@ fn agy_lists_readable_top_level_conversations() {
         database
             .execute(
                 "INSERT INTO conversation_summaries VALUES (?1, ?2, 'preview', 3, \
-                 '2026-12-24 00:00:00+00:00', '[\"file:///work/app\"]', ?3)",
-                (id(number).to_string(), title, parent),
+                 '2026-12-24 00:00:00+00:00', ?4, ?3)",
+                (id(number).to_string(), title, parent, &workspaces),
             )
             .unwrap();
         if transcript {
@@ -256,7 +265,7 @@ fn agy_lists_readable_top_level_conversations() {
     }
     let sessions = list(&mut index, ToolKind::Antigravity, home);
     assert_eq!(titles(&sessions), ["preview", "titled"]);
-    assert_eq!(sessions[0].working_directory, Path::new("/work/app"));
+    assert_eq!(sessions[0].working_directory, Path::new(APP));
     assert_eq!(sessions[0].updated_at_ms, 1_782_259_200_000 + 183 * DAY);
 }
 
@@ -304,7 +313,7 @@ fn search_covers_all_history_and_open_conversations_are_left_out() {
     claude(home, 1, &[question("Fix the Login page")], NOW - 300 * DAY);
     claude(home, 2, &[question("other")], NOW);
     let mut elsewhere = question("login elsewhere");
-    elsewhere["cwd"] = json!("/work/site");
+    elsewhere["cwd"] = json!(SITE);
     claude(home, 3, &[elsewhere], NOW - 1);
     let homes = [(ToolKind::Claude, home.to_path_buf())];
     let mut index = PastSessionIndex::default();
@@ -328,7 +337,7 @@ fn search_covers_all_history_and_open_conversations_are_left_out() {
     };
     assert_eq!(run("login", None, &[]), [2, 3, 1]);
     assert_eq!(run("LOGIN fix app", None, &[]), [1]);
-    assert_eq!(run("", Some("/work/app"), &[]), [2, 1]);
+    assert_eq!(run("", Some(APP), &[]), [2, 1]);
     assert_eq!(run("", None, &[2]), [3, 1]);
 }
 
