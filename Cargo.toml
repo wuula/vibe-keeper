@@ -46,6 +46,11 @@ lto = "fat"
 codegen-units = 1
 strip = "symbols"
 
+# Build-time plugins never ship. Stripping them for an older macOS deployment target leaves
+# files that macOS 27 refuses to load, which breaks the build.
+[profile.release.build-override]
+strip = "none"
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
