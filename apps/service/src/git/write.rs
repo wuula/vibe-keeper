@@ -44,7 +44,7 @@ fn validate_paths(paths: &[String]) -> Result<(), ApiError> {
 
 impl ServiceState {
     /// The user's login-shell environment so hooks and filters find their tools (ADR0453 §3).
-    pub(super) fn git_write_environment(&self) -> Vec<(String, String)> {
+    pub(crate) fn git_write_environment(&self) -> Vec<(String, String)> {
         let shell = self.terminal_executable.clone();
         if let Some(hit) = self.shell_login_env.lookup_if_valid(&shell) {
             if hit.needs_refresh {

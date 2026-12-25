@@ -1,5 +1,6 @@
 //! ADR0462 (M12-T17): bounded, shell-free local code formatting using project/system formatters.
 use crate::{PlatformError, PlatformErrorCode};
+use std::ffi::{OsStr, OsString};
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -28,16 +29,52 @@ fn find_local_prettier(root: &Path) -> Option<PathBuf> {
     }
 }
 
+/// `base` followed by the toolchains' own install directories, which installers often leave out of
+/// the shell's PATH (ADR0589).
+fn formatter_path(base: Option<&OsStr>, home: Option<&Path>) -> OsString {
+    let mut paths: Vec<PathBuf> = base
+        .map(|value| std::env::split_paths(value).collect())
+        .unwrap_or_default();
+    paths.extend(home.map(|home| home.join(".cargo").join("bin")));
+    if cfg!(not(windows)) {
+        paths.push(PathBuf::from("/usr/local/go/bin"));
+    }
+    std::env::join_paths(paths).unwrap_or_else(|_| base.unwrap_or_default().to_owned())
+}
+
+/// The caller's login-shell environment with a PATH that also covers [`formatter_path`].
+fn formatter_environment(login: &[(String, String)]) -> Vec<(OsString, OsString)> {
+    let inherited = std::env::var_os("PATH");
+    let base = login
+        .iter()
+        .rev()
+        .find(|(key, _)| key == "PATH")
+        .map(|(_, value)| OsStr::new(value))
+        .or(inherited.as_deref());
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from);
+    let path = formatter_path(base, home.as_deref());
+    let mut environment: Vec<(OsString, OsString)> = login
+        .iter()
+        .map(|(key, value)| (key.into(), value.into()))
+        .collect();
+    environment.push(("PATH".into(), path));
+    environment
+}
+
 fn run_stdin_formatter(
     program: &Path,
     args: &[&str],
     cwd: &Path,
     input: &[u8],
+    environment: &[(OsString, OsString)],
 ) -> Result<Vec<u8>, PlatformError> {
     let mut command = Command::new(program);
     command
         .args(args)
         .current_dir(cwd)
+        .envs(environment.iter().map(|(key, value)| (key, value)))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -118,6 +155,7 @@ fn run_stdin_formatter(
 }
 
 /// Formats `input` UTF-8 bytes for `relative_path` inside `root` without invoking a shell.
+/// `login` is the user's login-shell environment, or empty when it is not known.
 ///
 /// # Errors
 /// Returns [`PlatformError`] if `input` is not valid UTF-8 or exceeds limits, no formatter is
@@ -126,6 +164,7 @@ pub fn format_workspace_text(
     root: &Path,
     relative_path: &str,
     input: &[u8],
+    login: &[(String, String)],
 ) -> Result<FormatOutcome, PlatformError> {
     if input.len() > FORMAT_MAX_OUTPUT_BYTES
         || input.contains(&0)
@@ -143,14 +182,15 @@ pub fn format_workspace_text(
         .map(str::to_ascii_lowercase)
         .unwrap_or_default();
 
+    let environment = formatter_environment(login);
     let (formatter_name, output) = match ext.as_str() {
         "rs" => (
             "rustfmt".to_owned(),
-            run_stdin_formatter(Path::new("rustfmt"), &[], root, input)?,
+            run_stdin_formatter(Path::new("rustfmt"), &[], root, input, &environment)?,
         ),
         "go" => (
             "gofmt".to_owned(),
-            run_stdin_formatter(Path::new("gofmt"), &[], root, input)?,
+            run_stdin_formatter(Path::new("gofmt"), &[], root, input, &environment)?,
         ),
         "py" => (
             "ruff".to_owned(),
@@ -159,6 +199,7 @@ pub fn format_workspace_text(
                 &["format", "--stdin-filename", relative_path, "-"],
                 root,
                 input,
+                &environment,
             )?,
         ),
         "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" | "css" | "scss" | "html" | "md"
@@ -172,6 +213,7 @@ pub fn format_workspace_text(
                     &["--stdin-filepath", relative_path],
                     root,
                     input,
+                    &environment,
                 )?,
             )
         }
@@ -183,6 +225,7 @@ pub fn format_workspace_text(
                     &["--stdin-filepath", relative_path],
                     root,
                     input,
+                    &environment,
                 )
             {
                 ("prettier".to_owned(), out)
@@ -226,7 +269,7 @@ mod tests {
     fn json_builtin_formatter_formats_and_rejects_bad_syntax() {
         let dir = tempfile::tempdir().unwrap();
         let outcome =
-            format_workspace_text(dir.path(), "data.json", br#"{"b":1,"a":[2,3]}"#).unwrap();
+            format_workspace_text(dir.path(), "data.json", br#"{"b":1,"a":[2,3]}"#, &[]).unwrap();
         assert_eq!(outcome.formatter, "json");
         assert!(outcome.changed);
         assert!(
@@ -234,7 +277,35 @@ mod tests {
                 .unwrap()
                 .contains('\n')
         );
-        assert!(format_workspace_text(dir.path(), "bad.json", b"{broken").is_err());
-        assert!(format_workspace_text(dir.path(), "notes.unknown", b"hello").is_err());
+        assert!(format_workspace_text(dir.path(), "bad.json", b"{broken", &[]).is_err());
+        assert!(format_workspace_text(dir.path(), "notes.unknown", b"hello", &[]).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn system_formatter_is_found_through_the_login_shell_path() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        let tool = bin.join("rustfmt");
+        std::fs::write(&tool, "#!/bin/sh\n/bin/cat\nprintf \"$MARK\"\n").unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let login = [
+            ("PATH".to_owned(), bin.to_string_lossy().into_owned()),
+            ("MARK".to_owned(), "from-login".to_owned()),
+        ];
+        let outcome = format_workspace_text(dir.path(), "a.rs", b"x ", &login).unwrap();
+        assert_eq!(outcome.content, b"x from-login");
+    }
+
+    #[test]
+    fn formatter_path_adds_toolchain_directories_after_the_users_own() {
+        let home = std::env::temp_dir();
+        let first = home.join("first");
+        let path = formatter_path(Some(first.as_os_str()), Some(&home));
+        let paths: Vec<PathBuf> = std::env::split_paths(&path).collect();
+        assert_eq!(paths[0], first);
+        assert_eq!(paths[1], home.join(".cargo").join("bin"));
     }
 }

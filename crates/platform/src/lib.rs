@@ -104,7 +104,8 @@ pub use terminal_foreground::{terminal_foreground, verify_terminal_tool_candidat
 mod shell_env;
 pub use shell_env::{
     ShellLoginEnvironment, ShellLoginEnvironmentCache, ShellLoginEnvironmentLookup,
-    capture_login_shell_environment, is_npm_launch_environment,
+    capture_login_shell_environment, is_npm_launch_environment, missing_locale_environment,
+    terminal_type_environment,
 };
 mod shell_first;
 pub use shell_first::{

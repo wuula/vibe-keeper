@@ -12,7 +12,7 @@ use subtle::ConstantTimeEq;
 use thiserror::Error;
 use vibe_platform::{
     BootstrapLaunchSpec, BootstrapNonce, SecretBytes, build_bootstrap_launch_plan,
-    is_npm_launch_environment,
+    is_npm_launch_environment, missing_locale_environment, terminal_type_environment,
 };
 use vibe_protocol::{
     HostAttachRequest, HostGeneration, HostInputAck, HostInputKind, HostInputRequest,
@@ -997,6 +997,7 @@ fn build_command(
         let mut command = CommandBuilder::new(&config.executable);
         command.args(&config.arguments);
         command.cwd(vibe_platform::child_directory(&config.working_directory));
+        set_terminal_environment(&mut command);
         remove_npm_launch_environment(&mut command);
         return Ok((command, None, None));
     }
@@ -1037,6 +1038,7 @@ fn build_command(
     let mut command = CommandBuilder::new(&plan.shell_executable);
     command.args(&plan.shell_arguments);
     command.cwd(&plan.working_directory);
+    set_terminal_environment(&mut command);
     if plan.defer_profile {
         let path = command.get_env("PATH").map(std::ffi::OsStr::to_owned);
         for (name, value) in vibe_platform::deferred_profile_environment(path.as_deref()) {
@@ -1048,6 +1050,16 @@ fn build_command(
     }
     remove_npm_launch_environment(&mut command);
     Ok((command, Some(nonce), startup))
+}
+
+fn set_terminal_environment(command: &mut CommandBuilder) {
+    for (key, value) in terminal_type_environment() {
+        command.env(key, value);
+    }
+    let configured = |name: &str| command.get_env(name).is_some_and(|value| !value.is_empty());
+    if let Some((key, value)) = missing_locale_environment(configured) {
+        command.env(key, value);
+    }
 }
 
 /// Removes npm script lifecycle state inherited from the application's development launcher.

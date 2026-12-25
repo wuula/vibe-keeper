@@ -33,6 +33,8 @@ export function installTerminalClipboard(terminal: Terminal, node: HTMLElement, 
   canCopy: () => boolean;
   canPaste: () => boolean;
   acceptPaste: (text: string) => void;
+  /** ADR0589: sends a line-editing key itself; false leaves the key to xterm. */
+  editingKey?: (event: KeyboardEvent) => boolean;
   showMenu: (menu: ClipboardMenu | null) => void;
   /** ADR0573: a trusted mouse selection just ended here with this text; null when it no longer applies. */
   selected?: (selection: { left: number; top: number; text: string } | null) => void;
@@ -78,7 +80,12 @@ export function installTerminalClipboard(terminal: Terminal, node: HTMLElement, 
   terminal.attachCustomKeyEventHandler(event => {
     if (event.type !== "keydown" || !event.isTrusted || !canCopy()) return true;
     const action = terminalClipboardShortcut(event, options.platform, terminal.hasSelection());
-    if (!action) { invalidate(); return true; }
+    if (!action) {
+      invalidate();
+      if (!options.editingKey?.(event)) return true;
+      event.preventDefault(); event.stopPropagation();
+      return false;
+    }
     event.preventDefault(); event.stopPropagation();
     if (!event.repeat) {
       if (action === "copy") void copy();

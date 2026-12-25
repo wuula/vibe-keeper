@@ -1144,6 +1144,108 @@ async fn shell_first_drops_npm_lifecycle_environment() {
     assert!(exit.success());
 }
 
+async fn submit(client: &HostProcessClient, sequence: u64, input: HostInputKind) {
+    client
+        .submit_input(HostInputRequest {
+            operation_id: OperationId::new(),
+            sequence,
+            input,
+        })
+        .await
+        .expect("submit input");
+}
+
+#[tokio::test]
+async fn backspace_erases_when_the_application_has_no_usable_terminal_type() {
+    let directory = tempdir().expect("temporary directory");
+    std::fs::write(directory.path().join(".zshrc"), "").expect("isolated zshrc");
+    let ipc_root = directory.path().join("ipc");
+    let transport =
+        vibe_platform::macos::MacOsLocalTransport::new(&ipc_root).expect("private transport");
+    let host_endpoint = endpoint(&ipc_root, "host.sock");
+    let bootstrap_endpoint = endpoint(&ipc_root, "bootstrap.sock");
+    let authentication = SecretBytes::new(vec![0x44; 32]).expect("authentication");
+    let terminal_id = TerminalId::new();
+    let host_generation = HostGeneration::new();
+    let mut startup = startup(
+        terminal_id,
+        host_generation,
+        &host_endpoint,
+        &bootstrap_endpoint,
+        directory.path(),
+        authentication.expose_secret(),
+    );
+    startup.executable = PathBuf::from("/bin/false");
+    startup.arguments = vec!["--must-not-run".to_owned()];
+    startup.shell_only = true;
+
+    // Finder starts the application without TERM; zsh treats an empty value the same way.
+    let environment = [
+        ("HOME", directory.path()),
+        ("ZDOTDIR", directory.path()),
+        ("TERM", std::path::Path::new("")),
+        ("LANG", std::path::Path::new("")),
+        ("LC_ALL", std::path::Path::new("")),
+        ("LC_CTYPE", std::path::Path::new("")),
+    ];
+    let (mut host, host_process_id, _) = spawn_host_with_environment(startup, &environment).await;
+    let process = vibe_platform::process_identity(host_process_id)
+        .await
+        .expect("host identity");
+    let identity = TerminalHostIdentity {
+        terminal_id,
+        host_generation,
+        process,
+        endpoint: host_endpoint.clone(),
+    };
+    let client = HostProcessClient::reconnect(&transport, identity, &authentication, 0)
+        .await
+        .expect("attach to shell-only host");
+    wait_for_status(&client, Duration::from_secs(10), |status| {
+        status.foreground == HostForeground::Shell
+    })
+    .await;
+
+    for (sequence, input) in [
+        HostInputKind::Text {
+            text: "printf 'TYPE:%s:%s:%s\\n' \"$TERM\" \"$COLORTERM\" \"$LANG\"".to_owned(),
+        },
+        HostInputKind::Enter,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        submit(&client, sequence as u64, input).await;
+    }
+    let (_, sequence, _) = read_until(
+        &client,
+        "TYPE:xterm-256color:truecolor:en_US.UTF-8",
+        0,
+        Duration::from_secs(10),
+    )
+    .await;
+
+    submit(
+        &client,
+        2,
+        HostInputKind::Text {
+            text: "abcq".to_owned(),
+        },
+    )
+    .await;
+    let (_, sequence, _) = read_until(&client, "abcq", sequence, Duration::from_secs(10)).await;
+    submit(&client, 3, HostInputKind::Control { byte: 0x7f }).await;
+    read_until(&client, "\u{8} \u{8}", sequence, Duration::from_secs(10)).await;
+
+    let terminated = client.terminate().await.expect("terminate tree");
+    assert!(terminated.accepted);
+    let exit = timeout(Duration::from_secs(10), host.wait())
+        .await
+        .expect("host exit timeout")
+        .expect("reap host");
+    assert!(exit.success());
+}
+
 #[tokio::test]
 async fn deferred_shell_profile_starts_tool_before_slow_rc_and_loads_rc_once_after_exit() {
     for shell in ["/bin/zsh", "/bin/bash"] {

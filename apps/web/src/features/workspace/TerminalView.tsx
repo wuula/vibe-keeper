@@ -19,6 +19,7 @@ import { terminalLinkProvider } from "./terminalLinks";
 import { terminalRecordLinkProvider } from "./terminalRecordLinks";
 import type { Platform } from "../../lib/model";
 import { installTerminalClipboard, type ClipboardMenu } from "./terminalClipboard";
+import { terminalEditingKey } from "./terminalEditingKeys";
 import { TerminalClipboardMenu } from "./TerminalClipboardMenu";
 import { TerminalTranslatePopover, TranslateSelectionButton, type SelectionTranslate } from "./TerminalTranslate";
 import { TerminalOutputFrames } from "./terminalOutputFrames";
@@ -433,6 +434,13 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
       canCopy: () => !stopped && activeRef.current && interactiveRef.current && !document.hidden && !document.querySelector("dialog[open]"),
       canPaste: () => connected.current && !inputBlocked.current && !pendingPaste.current,
       acceptPaste: receivePaste,
+      editingKey: event => {
+        const text = terminalEditingKey(event, platform, xterm.buffer.active.type === "alternate");
+        if (!text) return false;
+        flushPending(); enqueue(text);
+        xterm.clearSelection(); xterm.scrollToBottom();
+        return true;
+      },
       showMenu: setClipboardMenu,
       selected: setTranslateOffer,
       notify: message => {

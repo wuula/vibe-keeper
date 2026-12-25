@@ -594,6 +594,36 @@ fn parse_nul_env_payload(payload: &[u8]) -> Option<ShellLoginEnvironment> {
     Some(ShellLoginEnvironment { entries, agy: None })
 }
 
+/// What the built-in terminal can display, for programs started in it (ADR0588).
+///
+/// An application opened from Finder or the Dock has no `TERM`. Line editors then assume the
+/// cursor cannot move left, so Backspace prints spaces instead of erasing. The renderer is always
+/// the same, so an inherited value describes some other terminal and is replaced.
+#[cfg(not(target_os = "windows"))]
+#[must_use]
+pub const fn terminal_type_environment() -> &'static [(&'static str, &'static str)] {
+    &[("TERM", "xterm-256color"), ("COLORTERM", "truecolor")]
+}
+
+/// Windows consoles do not describe themselves through the environment.
+#[cfg(target_os = "windows")]
+#[must_use]
+pub const fn terminal_type_environment() -> &'static [(&'static str, &'static str)] {
+    &[]
+}
+
+/// The locale for a terminal program when `configured` finds none in its environment (ADR0589).
+///
+/// Without one, zsh treats Chinese input as single bytes and shows it as garbage. Only newer macOS
+/// versions add a default in `/etc/zprofile`; this one exists on every version.
+#[must_use]
+pub fn missing_locale_environment(
+    configured: impl Fn(&str) -> bool,
+) -> Option<(&'static str, &'static str)> {
+    (cfg!(target_os = "macos") && !["LC_ALL", "LC_CTYPE", "LANG"].into_iter().any(configured))
+        .then_some(("LANG", "en_US.UTF-8"))
+}
+
 fn valid_env_key(key: &str) -> bool {
     !key.is_empty() && !key.contains('=') && !key.chars().any(char::is_control)
 }

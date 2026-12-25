@@ -1836,8 +1836,9 @@ impl ServiceState {
             .await?;
         let root = self.workspace_file_root(&request.target).await?;
         let relative = request.relative_path;
+        let login = self.git_write_environment();
         tokio::task::spawn_blocking(move || {
-            let outcome = vibe_platform::format_workspace_text(&root, &relative, &content)
+            let outcome = vibe_platform::format_workspace_text(&root, &relative, &content, &login)
                 .map_err(platform_api_error)?;
             Ok(vibe_protocol::WorkspaceFormatFileResult {
                 content_base64: base64::engine::general_purpose::STANDARD.encode(&outcome.content),
