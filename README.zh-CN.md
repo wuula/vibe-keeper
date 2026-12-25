@@ -8,6 +8,10 @@ Vibe Keeper 是为 AI 编程 CLI 用户做的桌面工作台。它直接运行�
 
 离开电脑后，用手机浏览器就能接着看进度、发消息、处理审批，还能换个模型开新会话。任务报错可以自动重试，做完了会通知你；一个工具的额度用完了，也可以带着上下文换到另一个继续。
 
+[![观看 42 秒演示：在手机上批准命令（示例数据）](site/video/poster-zh.webp)](https://vibekeeper.app/video/demo-zh.mp4)
+
+[观看 42 秒演示](https://vibekeeper.app/video/demo-zh.mp4) · [官网](https://vibekeeper.app/zh/) · [下载](https://vibekeeper.app/zh/#install)
+
 ![Vibe Keeper 工作台：文件、代码、运行中的 Claude Code 会话和会话列表（示例数据）](.github/images/workbench-zh.png)
 
 ## 为什么用它

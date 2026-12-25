@@ -8,6 +8,10 @@ Vibe Keeper is a desktop workbench for people who code with AI command-line tool
 
 Away from your desk, use your phone's browser to follow progress, send messages, answer approvals, or start a new session with a different model. Failed tasks can retry automatically, and you get notified when work is done. When one tool runs out of quota, take the context to another and carry on.
 
+[![Watch the 42-second demo: approving a command from a phone (sample data)](site/video/poster-en.webp)](https://vibekeeper.app/video/demo-en.mp4)
+
+[Watch the 42-second demo](https://vibekeeper.app/video/demo-en.mp4) · [Website](https://vibekeeper.app) · [Download](https://vibekeeper.app/#install)
+
 ![Vibe Keeper workbench: files, code, a running Claude Code session and the session list (sample data)](.github/images/workbench-en.png)
 
 ## Why Vibe Keeper

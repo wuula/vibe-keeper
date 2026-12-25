@@ -64,6 +64,10 @@ nav a:hover { color: var(--accent-text); }
 .phone { border-radius: 8.4% / 4.1%; box-shadow: 0 34px 60px -24px rgb(15 23 42 / 48%); }
 .stage .phone { position: absolute; right: 0; bottom: clamp(72px, 6vw, 84px); width: 23%; }
 
+/* Demo video */
+.demo { padding-block: clamp(56px, 7vw, 96px) 0; }
+.demo video { display: block; width: 100%; height: auto; margin-top: 32px; border: 1px solid var(--line); border-radius: 14px; background: #e6eefc; box-shadow: var(--shadow); }
+
 /* One working day */
 .day { padding-block: clamp(72px, 10vw, 136px) 0; }
 .intro { max-width: 60ch; margin-top: 18px; font-size: 18px; }
