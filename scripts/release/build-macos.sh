@@ -84,6 +84,18 @@ if [ ! -d "$app" ] || [ "$dmg_count" -ne 1 ]; then
 fi
 dmg=$dmg_list
 
+# macOS blocks a downloaded DMG whose signature Apple does not trust, on top of blocking the app
+# inside it. An unsigned DMG opens normally, so users only have to allow the app itself.
+if codesign -d "$dmg" 2>/dev/null; then
+  unsigned_dmg="$bundle_root/.unsigned-$$.dmg"
+  hdiutil convert "$dmg" -quiet -format UDZO -o "$unsigned_dmg"
+  mv -f "$unsigned_dmg" "$dmg"
+fi
+if codesign -d "$dmg" 2>/dev/null; then
+  echo "release build failed: the DMG must not carry its own signature" >&2
+  exit 1
+fi
+
 manifest="$bundle_root/release-manifest-macos.json"
 manifest_candidate="$bundle_root/.release-manifest-macos-$$.json"
 node scripts/release/manifest.mjs create \
