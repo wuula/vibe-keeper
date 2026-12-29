@@ -150,6 +150,7 @@ export function NotificationSettings({ preferences, platform, mutate, busy }: {
       {permission ? <p role="status">{permissionMessages[permission.state]}</p> : null}
       {permission?.state === "authorized" && permission.alerts_enabled === false ? <Notice tone="warning">{t("系统通知横幅尚未开启，请在系统设置中选择“横幅”或“提醒”。")}</Notice> : null}
       {permission?.state !== "unbundled" ? <p>{platform === "windows" ? t("Windows：设置 → 系统 → 通知（Windows 10 为“通知和操作”），开启通知总开关和应用通知。") : t("Mac：系统设置 → 通知 → Vibe Keeper → 允许通知。")}</p> : null}
+      {permission?.state !== "unbundled" && platform === "macos" ? <p>{t("想让通知停留更久：在同一页把提醒样式改为“持续”（旧版 macOS 为“提醒”），通知会一直显示到你处理。")}</p> : null}
       {openFailed ? <Notice tone="warning">{t("无法打开系统通知设置，请按上面的路径手动打开。")}</Notice> : null}
       {testResult === "submitted" ? <Notice>{t("测试通知已提交，请查看系统通知。未出现横幅时请检查专注模式和横幅设置。")}</Notice> : null}
       {testResult === "failed" ? <Notice tone="warning">{t("测试通知未获确认，请检查系统权限后重试。")}</Notice> : null}

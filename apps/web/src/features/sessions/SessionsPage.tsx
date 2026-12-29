@@ -65,7 +65,7 @@ import { groupSessionsByProject, pageSessionGroups, toggleCollapsedProject } fro
 import { useSessionAutoGroups } from "./useSessionAutoGroups";
 import { SessionProjectGroup } from "./SessionProjectGroup";
 import { translate as t, translateCount as tCount } from "../../i18n";
-import { currentTerminalSessionId, displayTerminalName, displayTerminalSessionId, displayTerminalTool, observedTerminalSessionId, terminalUuidTarget, embeddedDisplayNames } from "../workspace/terminalRuntime";
+import { currentTerminalSessionId, displayTerminalName, displayTerminalSessionId, displayTerminalTool, observedTerminalSessionId, terminalForSession, terminalUuidTarget, embeddedDisplayNames } from "../workspace/terminalRuntime";
 
 
 import { BackgroundClosures } from "./backgroundClosures";
@@ -924,7 +924,27 @@ export function SessionsPage({ closures, openRequest, miniAction, snapshot, muta
     setTerminalRecord(current => ({ terminalKey: request.terminalKey, sessionId: request.session.id, target: request.target, sequence: (current?.sequence ?? 0) + 1 }));
     showBottom();
   };
-  useEffect(() => { if (openRequest) openSession(openRequest.id); }, [openRequest]);
+  // ADR0594: a notification or mini window request shows the session's built-in terminal when it has one.
+  const handledOpenRequest = useRef(0);
+  useEffect(() => {
+    if (!openRequest || openRequest.sequence <= handledOpenRequest.current) return;
+    const { id, sequence } = openRequest;
+    handledOpenRequest.current = sequence;
+    const openTerminal = () => {
+      const latest = targets.current;
+      const entry = terminalForSession(latest.embedded.filter(row => !latest.hiddenKeys.has(`embedded:${terminalKey(row.terminal)}`)), id);
+      if (!entry) return false;
+      if (displayTerminalSessionId(entry) !== id) markViewed(id);
+      openEmbedded(entry);
+      return true;
+    };
+    if (openTerminal()) return;
+    if (!snapshot.sessions.find(row => row.id === id)?.embeddedTerminal) { openSession(id); return; }
+    // The terminal list is not polled while the window is hidden, so read it once before giving up.
+    void refreshEmbedded().then(() => {
+      if (mounted.current && handledOpenRequest.current === sequence && !openTerminal()) openSession(id);
+    });
+  }, [openRequest]);
   // ADR0495: run a mini window menu/header action with the same handlers and checks as this list's rows.
   const handledMiniAction = useRef(0);
   useEffect(() => {

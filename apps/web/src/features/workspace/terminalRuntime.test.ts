@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EmbeddedTerminal, TerminalSummary } from "./api";
-import { currentTerminalSessionId, embeddedDisplayNames, terminalSecondaryLine } from "./terminalRuntime";
+import { currentTerminalSessionId, embeddedDisplayNames, terminalForSession, terminalSecondaryLine } from "./terminalRuntime";
 
 const terminal = (overrides: Partial<TerminalSummary> = {}): TerminalSummary => ({
   terminal_id: "a72e1026-f717-4d58-8fb5-2733a22c69d4", host_generation: "31d94f29-eb37-4022-a545-51551a27950c",
@@ -28,6 +28,17 @@ describe("embedded terminal presentation", () => {
       expect(currentTerminalSessionId({ ...row, shell_first: true, active_session_id: "current", terminal: { ...row.terminal, state } })).toBeUndefined();
     }
     expect(currentTerminalSessionId(undefined)).toBeUndefined();
+  });
+
+  it("finds the terminal of a session by what it shows, then by a unique running holder", () => {
+    const shell = (id: string, extra: Partial<EmbeddedTerminal>) => ({ ...entry(id), shell_first: true, ...extra });
+    const held = shell("held", { active_session_id: "other", associated_session_ids: ["target"] });
+    const shown = shell("shown", { active_session_id: "target" });
+    expect(terminalForSession([held, shown], "target")).toBe(shown);
+    expect(terminalForSession([held], "target")).toBe(held);
+    expect(terminalForSession([held, { ...held, terminal: terminal({ terminal_id: "again" }) }], "target")).toBeUndefined();
+    expect(terminalForSession([{ ...held, terminal: terminal({ state: "ended" }) }], "target")).toBeUndefined();
+    expect(terminalForSession([held, shown], "missing")).toBeUndefined();
   });
 
   it("uses PID when known and a short terminal id otherwise", () => {

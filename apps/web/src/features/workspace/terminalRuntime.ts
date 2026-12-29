@@ -41,6 +41,18 @@ export function displayTerminalSessionId(entry: EmbeddedTerminal | undefined): s
   return entry.title_session_id || undefined;
 }
 
+/**
+ * ADR0594: the built-in terminal to show for a session, for navigation only. Prefers the terminal
+ * displaying it now, then the only running terminal that has held it; an ambiguous match is no match.
+ */
+export function terminalForSession(entries: readonly EmbeddedTerminal[], sessionId: string): EmbeddedTerminal | undefined {
+  const shown = entries.filter(entry => displayTerminalSessionId(entry) === sessionId);
+  if (shown.length) return shown.length === 1 ? shown[0] : undefined;
+  const held = entries.filter(entry => entry.terminal.state === "running"
+    && (terminalUuidTarget(entry, sessionId) || entry.active_session_id === sessionId || entry.linked_session_id === sessionId || entry.associated_session_ids?.includes(sessionId)));
+  return held.length === 1 ? held[0] : undefined;
+}
+
 const SESSION_TOOLS: readonly ToolKind[] = ["codex", "claude", "antigravity", "pi"];
 
 /** The tool encoded in a Service session id (`<tool>:<home digest>:<native id>`). */

@@ -1105,6 +1105,7 @@ export const enUS: Catalog = {
   "HTTP（备用）": "HTTP (alternative)",
   "HTTPS（推荐）": "HTTPS (recommended)",
   "Mac：系统设置 → 通知 → Vibe Keeper → 允许通知。": "Mac: System Settings → Notifications → Vibe Keeper → Allow notifications.",
+  "想让通知停留更久：在同一页把提醒样式改为“持续”（旧版 macOS 为“提醒”），通知会一直显示到你处理。": "To keep notifications on screen longer, set the alert style on the same page to Persistent (Alerts on older macOS). They then stay until you act on them.",
   "SSH 反向隧道": "SSH reverse tunnel",
   "Tailscale 访问已关闭。": "Tailscale access is off.",
   "Tailscale 连接说明": "Tailscale connection notes",

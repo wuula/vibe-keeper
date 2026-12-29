@@ -19,7 +19,9 @@ pub(super) fn submit(
     }
     let mut toast = tauri_winrt_notification::Toast::new(expected)
         .title(title)
-        .text1(body);
+        .text1(body)
+        // About 25 seconds instead of the default 7 (ADR0594).
+        .duration(tauri_winrt_notification::Duration::Long);
     if let Some(id) = id {
         let id = id.to_owned();
         toast = toast.on_activated(move |_| {
