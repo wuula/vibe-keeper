@@ -154,7 +154,23 @@ fn transport(error: &reqwest::Error) -> Failure {
     }
 }
 
-/// One request with the gateway's hardening: no environment proxy, redirects or retries.
+/// Turns off thinking for `DeepSeek` models, where it is on unless a request says otherwise
+/// (ADR0592). They are known by name, so relays count too; other models are left alone because
+/// they may reject the field.
+fn without_thinking(api: GatewayApi, model: &str, body: &Value) -> Option<Value> {
+    if !model.to_ascii_lowercase().contains("deepseek") {
+        return None;
+    }
+    let mut body = body.clone();
+    match api {
+        GatewayApi::Messages => body["thinking"] = serde_json::json!({ "type": "disabled" }),
+        GatewayApi::Responses => body["reasoning"] = serde_json::json!({ "effort": "none" }),
+    }
+    Some(body)
+}
+
+/// The gateway's hardening: no environment proxy, redirects or retries. Only a relay that refuses
+/// the thinking switch as malformed, and so translated nothing, is asked again without it.
 async fn send(
     connection: &GatewayConnection,
     request: &TextTranslateRequest,
@@ -190,21 +206,26 @@ async fn send(
             })
         }
     };
-    let mut builder = client
-        .post(url)
-        .header(reqwest::header::ACCEPT, "application/json");
-    builder = match connection.auth() {
-        GatewayAuth::Bearer => builder.bearer_auth(connection.api_key()),
-        GatewayAuth::ApiKey => builder.header("x-api-key", connection.api_key()),
+    let post = |body: &Value| {
+        let mut builder = client
+            .post(url.clone())
+            .header(reqwest::header::ACCEPT, "application/json");
+        builder = match connection.auth() {
+            GatewayAuth::Bearer => builder.bearer_auth(connection.api_key()),
+            GatewayAuth::ApiKey => builder.header("x-api-key", connection.api_key()),
+        };
+        if connection.api() == GatewayApi::Messages {
+            builder = builder.header("anthropic-version", "2023-06-01");
+        }
+        builder.json(body).send()
     };
-    if connection.api() == GatewayApi::Messages {
-        builder = builder.header("anthropic-version", "2023-06-01");
-    }
-    let mut response = builder
-        .json(&body)
-        .send()
+    let quick = without_thinking(connection.api(), connection.model(), &body);
+    let mut response = post(quick.as_ref().unwrap_or(&body))
         .await
         .map_err(|error| transport(&error))?;
+    if quick.is_some() && matches!(response.status().as_u16(), 400 | 422) {
+        response = post(&body).await.map_err(|error| transport(&error))?;
+    }
     if !response.status().is_success() {
         return Err((TranslateFailure::Rejected, Some(response.status().as_u16())));
     }
@@ -262,6 +283,15 @@ mod tests {
     }
 
     async fn save(state: &ServiceState, tool: ToolKind, url: String) -> uuid::Uuid {
+        save_model(state, tool, url, "test-model").await
+    }
+
+    async fn save_model(
+        state: &ServiceState,
+        tool: ToolKind,
+        url: String,
+        model: &str,
+    ) -> uuid::Uuid {
         state
             .save_model_config(ModelConfigSaveRequest {
                 config_id: uuid::Uuid::new_v4(),
@@ -274,7 +304,7 @@ mod tests {
                     simple: Some(SimpleModelConfig {
                         url,
                         api_key: "test-key-not-real".into(),
-                        model: "test-model".into(),
+                        model: model.into(),
                     }),
                 },
             })
@@ -325,6 +355,7 @@ mod tests {
             let (sent_path, _, body) = &seen[0];
             assert!(sent_path.ends_with(path), "{sent_path}");
             assert_eq!(body["model"], "test-model");
+            assert!(body.get("thinking").is_none() && body.get("reasoning").is_none());
             let sent = body.to_string();
             assert!(sent.contains("Fix `a.rs`") && sent.contains("Simplified Chinese"));
             assert!(!sent.contains("test-key-not-real"));
@@ -357,6 +388,46 @@ mod tests {
             );
         }
         assert_eq!(seen.lock().unwrap().len(), 1, "rejected before sending");
+    }
+
+    #[tokio::test]
+    async fn deepseek_translates_without_thinking_and_survives_a_relay_that_refuses_the_switch() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = ServiceConfig::isolated(
+            dir.path().join("state"),
+            LocalEndpoint::parse("text-translate-thinking").unwrap(),
+        );
+        let server = ServiceServer::bind(Arc::new(FakePlatform::default()), &config)
+            .await
+            .unwrap();
+        let state = &server.state;
+        let off = [
+            (
+                ToolKind::Claude,
+                "thinking",
+                serde_json::json!({"type": "disabled"}),
+            ),
+            (
+                ToolKind::Codex,
+                "reasoning",
+                serde_json::json!({"effort": "none"}),
+            ),
+        ];
+        for (tool, field, value) in off {
+            // Refused as malformed: asked once more without the switch, and never a third time.
+            for (status, requests) in [(200, 1), (400, 2), (422, 2), (429, 1), (500, 1)] {
+                let (url, seen) = fake_model(status, serde_json::json!({})).await;
+                let id = save_model(state, tool, url, "wb-DeepSeek-v4.1-flash").await;
+                state.translate_text(ask(id, "Fix it")).await.unwrap();
+                let seen = seen.lock().unwrap();
+                assert_eq!(seen.len(), requests, "{field} {status}");
+                assert_eq!(seen[0].2[field], value);
+                if let Some((_, _, second)) = seen.get(1) {
+                    assert!(second.get(field).is_none());
+                    assert!(second.to_string().contains("Fix it"));
+                }
+            }
+        }
     }
 
     #[tokio::test]
