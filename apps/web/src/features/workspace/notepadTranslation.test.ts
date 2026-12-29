@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { loadTranslateChoice, looksChinese } from "./notepadTranslation";
+import { loadNotepadChoice, loadSelectionChoice, looksChinese, setNotepadChoice, setSelectionChoice } from "./notepadTranslation";
 
 describe("notepad translation (ADR0572)", () => {
   beforeEach(() => window.localStorage.clear());
@@ -14,12 +14,22 @@ describe("notepad translation (ADR0572)", () => {
   });
 
   it("defaults to Simplified Chinese and ignores unknown stored choices", () => {
-    expect(loadTranslateChoice()).toEqual({ language: "zh-CN", configId: null });
-    window.localStorage.setItem("vibe.notepad.translate", JSON.stringify({ language: "xx", configId: 3 }));
-    expect(loadTranslateChoice()).toEqual({ language: "zh-CN", configId: null });
-    window.localStorage.setItem("vibe.notepad.translate", JSON.stringify({ language: "ja", configId: "c1" }));
-    expect(loadTranslateChoice()).toEqual({ language: "ja", configId: "c1" });
+    expect(loadNotepadChoice()).toEqual({ language: "zh-CN", configId: null, open: false });
+    window.localStorage.setItem("vibe.notepad.translate", JSON.stringify({ language: "xx", configId: 3, open: "yes" }));
+    expect(loadNotepadChoice()).toEqual({ language: "zh-CN", configId: null, open: false });
+    window.localStorage.setItem("vibe.notepad.translate", JSON.stringify({ language: "ja", configId: "c1", open: true }));
+    expect(loadNotepadChoice()).toEqual({ language: "ja", configId: "c1", open: true });
     window.localStorage.setItem("vibe.notepad.translate", "{");
-    expect(loadTranslateChoice().language).toBe("zh-CN");
+    expect(loadNotepadChoice().language).toBe("zh-CN");
+  });
+
+  it("starts the selection popover from the formerly shared choice, then keeps the two apart (ADR0591)", () => {
+    window.localStorage.setItem("vibe.notepad.translate", JSON.stringify({ language: "ja", configId: "c1" }));
+    expect(loadSelectionChoice()).toEqual({ language: "ja", configId: "c1" });
+    setNotepadChoice({ language: "ko" });
+    expect(loadSelectionChoice()).toEqual({ language: "ja", configId: "c1" });
+    setSelectionChoice({ language: "fr", configId: "c2" });
+    expect(loadSelectionChoice()).toEqual({ language: "fr", configId: "c2" });
+    expect(loadNotepadChoice()).toEqual({ language: "ko", configId: "c1", open: false });
   });
 });

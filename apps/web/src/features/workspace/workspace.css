@@ -338,6 +338,8 @@
 .terminal-translate-button:hover { border-color:var(--accent); background:var(--bg-hover); }
 .terminal-translate-button svg { width:15px; height:15px; }
 .terminal-translate { position:fixed; z-index:1400; display:flex; flex-direction:column; width:min(460px,calc(100vw - 16px)); max-height:min(480px,calc(100vh - 16px)); border:1px solid var(--border); border-radius:var(--radius-lg); background:var(--bg-surface); box-shadow:var(--shadow-lg); outline:none; font-size:var(--font-base); }
+.terminal-translate[hidden] { display:none; }
+.terminal-translate>.terminal-notepad-bar { cursor:move; user-select:none; -webkit-user-select:none; touch-action:none; }
 .terminal-translate .text-button { display:inline-flex; align-items:center; gap:4px; font-size:var(--font-sm); }
 .terminal-translate-source { display:-webkit-box; flex:0 0 auto; margin:0; padding:10px 12px 0; overflow:hidden; color:var(--text-muted); font-size:var(--font-sm); line-height:1.5; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
 .terminal-translate-result { flex:0 1 auto; min-height:44px; padding:10px 12px; overflow:auto; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text; }

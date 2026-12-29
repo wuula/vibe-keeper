@@ -1,13 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { Icon } from "../../components/ui";
 import { translate as t } from "../../i18n";
-import { looksChinese, requestTranslation, setTranslateChoice, useTranslateChoice, type TranslateChoice } from "./notepadTranslation";
+import { looksChinese, requestTranslation, setSelectionChoice, useSelectionChoice, type TranslateChoice } from "./notepadTranslation";
 import { ConfigSelect, ConfigSetup, LanguageSelect, useTranslateConfigs } from "./translateControls";
 
 /** Viewport point next to the selection, and the selected text at that moment. */
 export type SelectionTranslate = { left: number; top: number; text: string };
+export type TranslatePosition = { left: number; top: number };
 
 const clamp = (value: number, size: number, limit: number) => Math.max(8, Math.min(value, limit - size - 8));
 
@@ -31,11 +32,16 @@ export function TranslateSelectionButton({ anchor, onOpen, onDismiss }: { anchor
 
 type Outcome = { choice: TranslateChoice; text?: string; failure?: string; alreadyChinese?: boolean };
 
-/** ADR0573: translation of the selected terminal text; read-only, never written to the terminal. */
-export function TerminalTranslatePopover({ anchor, onClose }: { anchor: SelectionTranslate; onClose: (restoreFocus: boolean) => void }) {
+/**
+ * ADR0573: translation of the selected terminal text; read-only, never written to the terminal.
+ * ADR0591: stays open until its × is pressed and can be dragged by the top bar. `moved` is where the
+ * user left it; `hidden` keeps the answer while another terminal is shown.
+ */
+export function TerminalTranslatePopover({ anchor, moved, hidden, onMove, onClose }: {
+  anchor: SelectionTranslate; moved: TranslatePosition | null; hidden: boolean; onMove: (position: TranslatePosition) => void; onClose: () => void;
+}) {
   const panel = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose); close.current = onClose;
-  const choice = useTranslateChoice();
+  const choice = useSelectionChoice();
   const { configs, failed, load } = useTranslateConfigs(true);
   const config = configs?.find(row => row.config_id === choice.configId);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -59,45 +65,52 @@ export function TerminalTranslatePopover({ anchor, onClose }: { anchor: Selectio
   useEffect(() => { if (config && !started.current) void run(choice); });
   useEffect(() => () => { latest.current += 1; }, []);
 
+  useLayoutEffect(() => { panel.current!.focus({ preventScroll: true }); }, []);
+  const wanted = moved ?? { left: anchor.left, top: anchor.top + 12 };
   useLayoutEffect(() => {
     const node = panel.current!;
-    const fit = () => setPosition(current => {
-      const left = clamp(anchor.left, node.offsetWidth, window.innerWidth), top = clamp(anchor.top + 12, node.offsetHeight, window.innerHeight);
-      return left === current.left && top === current.top ? current : { left, top };
-    });
+    const fit = () => {
+      if (!node.offsetWidth) return;
+      const left = clamp(wanted.left, node.offsetWidth, window.innerWidth), top = clamp(wanted.top, node.offsetHeight, window.innerHeight);
+      setPosition(current => left === current.left && top === current.top ? current : { left, top });
+    };
     fit();
-    node.focus({ preventScroll: true });
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
     observer?.observe(node);
     window.addEventListener("resize", fit);
     return () => { observer?.disconnect(); window.removeEventListener("resize", fit); };
-  }, [anchor]);
-  useEffect(() => {
-    const outside = (event: Event) => { if (event.target instanceof Node && !panel.current?.contains(event.target)) close.current(false); };
-    // On the document: a button that becomes disabled drops focus to the body, outside the panel.
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing) return;
-      event.preventDefault(); event.stopPropagation(); close.current(true);
+  }, [wanted.left, wanted.top]);
+  const stopDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopDrag.current?.(), []);
+  const startDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || (event.target as HTMLElement).closest("button, label")) return;
+    event.preventDefault();
+    const node = panel.current!, start = node.getBoundingClientRect();
+    const dx = event.clientX - start.left, dy = event.clientY - start.top;
+    const move = (next: PointerEvent) => onMove({ left: clamp(next.clientX - dx, node.offsetWidth, window.innerWidth), top: clamp(next.clientY - dy, node.offsetHeight, window.innerHeight) });
+    const stop = () => {
+      stopDrag.current = null;
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", stop); window.removeEventListener("pointercancel", stop);
     };
-    document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("keydown", escape, true);
-    return () => { document.removeEventListener("pointerdown", outside, true); document.removeEventListener("keydown", escape, true); };
-  }, []);
+    stopDrag.current?.(); stopDrag.current = stop;
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", stop); window.addEventListener("pointercancel", stop);
+  };
 
-  const choose = (next: TranslateChoice) => { setTranslateChoice(next); if (configs?.some(row => row.config_id === next.configId)) void run(next); };
+  const choose = (next: TranslateChoice) => { setSelectionChoice(next); if (configs?.some(row => row.config_id === next.configId)) void run(next); };
   const copy = async (text: string) => {
     try { await invoke("workspace_clipboard_write", { text }); setCopied("done"); } catch { setCopied("failed"); }
   };
   const text = outcome?.text;
-  return createPortal(<div ref={panel} className="terminal-translate" role="dialog" aria-label={t("划词翻译")} tabIndex={-1} style={position}
-    onKeyDown={event => event.stopPropagation()}>
-    <div className="terminal-notepad-bar">
+  return createPortal(<div ref={panel} className="terminal-translate" role="dialog" aria-label={t("划词翻译")} tabIndex={-1} hidden={hidden} style={position}
+    // Unclaimed, Escape would leave macOS full screen.
+    onKeyDown={event => { event.stopPropagation(); if (event.key === "Escape" && !event.nativeEvent.isComposing) event.preventDefault(); }}>
+    <div className="terminal-notepad-bar" title={t("拖动标题栏可移动")} onPointerDown={startDrag}>
       <LanguageSelect value={choice.language} onChange={language => choose({ ...choice, language })} />
       <span className="workspace-toolbar-spacer" aria-hidden="true" />
-      <button type="button" className="icon-button" aria-label={t("关闭翻译")} title={t("关闭翻译")} onClick={() => onClose(true)}><Icon name="close" /></button>
+      <button type="button" className="icon-button" aria-label={t("关闭翻译")} title={t("关闭翻译")} onClick={onClose}><Icon name="close" /></button>
     </div>
     <p className="terminal-translate-source" title={source.slice(0, 1000)}>{source.slice(0, 1000)}</p>
-    {failed || (configs && !config) ? <ConfigSetup configs={configs} failed={failed} onReload={load} onChoose={configId => { started.current = true; setTranslateChoice({ ...choice, configId }); }} />
+    {failed || (configs && !config) ? <ConfigSetup configs={configs} failed={failed} onReload={load} onChoose={configId => { started.current = true; setSelectionChoice({ ...choice, configId }); }} />
       : <div className="terminal-translate-result" aria-live="polite">
         {pending || !configs ? <span className="terminal-translate-muted">{t("正在翻译…")}</span>
           : outcome?.failure ? <><span className="terminal-translate-failure" role="alert">{outcome.failure}</span><button type="button" className="text-button" onClick={() => void run(choice)}>{t("重试")}</button></>
@@ -106,7 +119,7 @@ export function TerminalTranslatePopover({ anchor, onClose }: { anchor: Selectio
           : <button type="button" className="button primary" onClick={() => void run(choice)}>{t("翻译")}</button>}
       </div>}
     {configs && config ? <div className="terminal-notepad-foot">
-      <ConfigSelect className="terminal-notepad-config" configs={configs} value={config.config_id} onChange={configId => setTranslateChoice({ ...choice, configId })} />
+      <ConfigSelect className="terminal-notepad-config" configs={configs} value={config.config_id} onChange={configId => setSelectionChoice({ ...choice, configId })} />
       {copied === "failed" ? <span className="terminal-translate-failure" role="status">{t("复制失败")}</span> : null}
       <button type="button" className="text-button terminal-notepad-copy-result" disabled={!text} onClick={() => { if (text) void copy(text); }}><Icon name={copied === "done" ? "check" : "copy"} />{copied === "done" ? t("已复制") : t("复制译文")}</button>
     </div> : null}

@@ -24,13 +24,14 @@ function clampPosition(node: HTMLElement, left: number, top: number): NotepadPos
  * to the terminal; the user copies the text and pastes it themselves. ADR0572 adds the optional
  * translation column beside the draft.
  */
-export function TerminalNotepad({ tool, text, position, inert, translation, choice, onChange, onMove, onClose, onToggleTranslation, onChoice, onTranslate, onCancelTranslation }: {
+export function TerminalNotepad({ tool, text, position, inert, open, translation, choice, onChange, onMove, onClose, onToggleTranslation, onChoice, onTranslate, onCancelTranslation }: {
   tool: string; text: string; position: NotepadPosition | null; inert?: boolean;
   onChange: (text: string) => void; onMove: (position: NotepadPosition) => void; onClose: () => void;
+  /** ADR0591: whether the translation column shows; remembered for every terminal. */
+  open: boolean;
   translation: NotepadTranslation; choice: TranslateChoice; onToggleTranslation: () => void; onChoice: (choice: TranslateChoice) => void;
   onTranslate: (choice: TranslateChoice, force: boolean) => void; onCancelTranslation: () => void;
 }) {
-  const open = translation.open;
   const { configs, failed: configsFailed, load: loadConfigs } = useTranslateConfigs(open);
   const panel = useRef<HTMLElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);

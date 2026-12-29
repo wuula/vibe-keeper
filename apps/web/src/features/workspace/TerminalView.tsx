@@ -21,7 +21,7 @@ import type { Platform } from "../../lib/model";
 import { installTerminalClipboard, type ClipboardMenu } from "./terminalClipboard";
 import { terminalEditingKey } from "./terminalEditingKeys";
 import { TerminalClipboardMenu } from "./TerminalClipboardMenu";
-import { TerminalTranslatePopover, TranslateSelectionButton, type SelectionTranslate } from "./TerminalTranslate";
+import { TerminalTranslatePopover, TranslateSelectionButton, type SelectionTranslate, type TranslatePosition } from "./TerminalTranslate";
 import { TerminalOutputFrames } from "./terminalOutputFrames";
 import { TerminalSelectionOutput } from "./terminalSelectionOutput";
 import { TerminalWheelNavigation } from "./terminalWheel";
@@ -139,7 +139,9 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
   const [clipboardMenu, setClipboardMenu] = useState<ClipboardMenu | null>(null);
   // ADR0573: the button beside a fresh selection, then the popover opened from it.
   const [translateOffer, setTranslateOffer] = useState<SelectionTranslate | null>(null);
-  const [translating, setTranslating] = useState<SelectionTranslate | null>(null);
+  const [translating, setTranslating] = useState<(SelectionTranslate & { id: number }) | null>(null);
+  // ADR0591: where the open popover was dragged to; kept when a new selection replaces its text.
+  const [translateMoved, setTranslateMoved] = useState<TranslatePosition | null>(null);
   const [clipboardFeedback, setClipboardFeedback] = useState<{ text: string; failed: boolean } | null>(null);
   useEffect(() => {
     if (!clipboardFeedback) return;
@@ -147,7 +149,7 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
     return () => clearTimeout(timer);
   }, [clipboardFeedback]);
   useLayoutEffect(() => { if (searchOpen || pastePreview !== null || clipboardMenu) clickRef.current?.cancel(); if (searchOpen || pastePreview !== null) clipboardRef.current?.invalidate(); }, [searchOpen, pastePreview, clipboardMenu]);
-  const clearActions = () => { clickRef.current?.cancel(); wheelRef.current?.reset(); clipboardRef.current?.invalidate(); setTranslating(null); pendingPaste.current = null; setPastePreview(null); };
+  const clearActions = () => { clickRef.current?.cancel(); wheelRef.current?.reset(); clipboardRef.current?.invalidate(); pendingPaste.current = null; setPastePreview(null); };
   useLayoutEffect(() => {
     if (!active || !interactive) { clearActions(); setSearchOpen(false); searchAddonRef.current?.clearDecorations(); }
   }, [active, interactive]);
@@ -784,8 +786,9 @@ export default function TerminalView({ terminal, platform, shellFirst = false, i
       }
       clipboardRef.current?.action(action);
     }} onClose={restore => clipboardRef.current?.closeMenu(restore)} /> : null}
-    {translateOffer && !translating ? <TranslateSelectionButton anchor={translateOffer} onDismiss={() => setTranslateOffer(null)} onOpen={() => { setTranslating(translateOffer); setTranslateOffer(null); }} /> : null}
-    {translating ? <TerminalTranslatePopover key={`${translating.left}:${translating.top}:${translating.text}`} anchor={translating} onClose={restore => { setTranslating(null); if (restore && activeRef.current && interactiveRef.current) xtermRef.current?.focus(); }} /> : null}
+    {translating ? <TerminalTranslatePopover key={translating.id} anchor={translating} moved={translateMoved} hidden={!active} onMove={setTranslateMoved}
+      onClose={() => { setTranslating(null); setTranslateMoved(null); if (activeRef.current && interactiveRef.current) xtermRef.current?.focus(); }} /> : null}
+    {translateOffer ? <TranslateSelectionButton anchor={translateOffer} onDismiss={() => setTranslateOffer(null)} onOpen={() => { setTranslating(current => ({ ...translateOffer, id: (current?.id ?? 0) + 1 })); setTranslateOffer(null); }} /> : null}
     <div className="terminal-screen" ref={element} aria-label={t("内置终端")} />
   </div>;
 }

@@ -12,7 +12,7 @@ import { TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, adjustTerminalPreferences, lo
 import { terminalShortcut, type TerminalLinkHandler, type TerminalRecordReader } from "./terminalActions";
 import { shortcutLabel, shortcutPlatform, useShortcutOverrides } from "../shortcuts/shortcuts";
 import { TerminalNotepad, type NotepadPosition } from "./TerminalNotepad";
-import { CLOSED_TRANSLATION, useNotepadTranslations } from "./notepadTranslation";
+import { NO_TRANSLATION, useNotepadTranslations } from "./notepadTranslation";
 import { subscribeTerminalInsert } from "./terminalInject";
 import { clampTerminalSplitRatio, initialTerminalSplit, pickSecondaryTerminal, reconcileTerminalSplit } from "./terminalSplit";
 import { Splitter } from "../workbench/Splitter";
@@ -259,8 +259,8 @@ export function TerminalWorkspace({ platform, entry, entries, associationAvailab
     </div>
     {visible && notepadOpen ? <TerminalNotepad key={activeKey} tool={notepadTool} text={notepadDrafts.get(activeKey) ?? ""} position={notepadPosition} inert={preferencesOpen}
       onChange={text => setNotepadDraft(activeKey, text)} onMove={setNotepadPosition} onClose={closeNotepad}
-      translation={notepadTranslations.translations.get(activeKey) ?? CLOSED_TRANSLATION} choice={notepadTranslations.choice} onChoice={notepadTranslations.setChoice}
-      onToggleTranslation={() => notepadTranslations.toggle(activeKey)} onCancelTranslation={() => notepadTranslations.cancel(activeKey)}
+      translation={notepadTranslations.translations.get(activeKey) ?? NO_TRANSLATION} open={notepadTranslations.choice.open} choice={notepadTranslations.choice} onChoice={notepadTranslations.setChoice}
+      onToggleTranslation={notepadTranslations.toggle} onCancelTranslation={() => notepadTranslations.cancel(activeKey)}
       onTranslate={(choice, force) => void notepadTranslations.run(activeKey, notepadDrafts.get(activeKey) ?? "", choice, force)} /> : null}
     {preferencesOpen ? <Modal title={t("终端显示设置")} className="terminal-display-settings" dismissOnEscape returnFocus={controlsTrigger} onClose={() => setPreferencesOpen(false)}>
       <div className="terminal-display-fields">

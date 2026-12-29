@@ -10,14 +10,13 @@ export type TranslateFailure = "config_missing" | "config_unsupported" | "busy" 
 type TranslateResult = { state: "translated"; text: string } | { state: "failed"; reason: TranslateFailure; http_status: number | null };
 export type TranslateChoice = { language: TranslateLanguage; configId: string | null };
 export type NotepadTranslation = {
-  open: boolean;
   result?: { source: string; language: TranslateLanguage; text: string };
   pending?: { id: number };
   failure?: string;
   /** The source that already looks Chinese, so nothing was sent. */
   alreadyChinese?: string;
 };
-export const CLOSED_TRANSLATION: NotepadTranslation = { open: false };
+export const NO_TRANSLATION: NotepadTranslation = {};
 
 export function languageLabel(language: TranslateLanguage): string {
   switch (language) {
@@ -56,27 +55,49 @@ function failureText(reason: TranslateFailure, status: number | null): string {
   }
 }
 
-const STORAGE_KEY = "vibe.notepad.translate";
-export function loadTranslateChoice(): TranslateChoice {
+// ADR0591: the notepad and the selection popover each remember their own language and configuration.
+const NOTEPAD_KEY = "vibe.notepad.translate";
+const SELECTION_KEY = "vibe.selection.translate";
+export type NotepadTranslateChoice = TranslateChoice & { open: boolean };
+
+function readChoice(key: string): NotepadTranslateChoice | null {
   try {
-    const value = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<TranslateChoice> | null;
-    return {
-      language: TRANSLATE_LANGUAGES.find(language => language === value?.language) ?? "zh-CN",
-      configId: typeof value?.configId === "string" ? value.configId : null,
+    const value = JSON.parse(window.localStorage.getItem(key) ?? "null") as Partial<NotepadTranslateChoice> | null;
+    return value && {
+      language: TRANSLATE_LANGUAGES.find(language => language === value.language) ?? "zh-CN",
+      configId: typeof value.configId === "string" ? value.configId : null,
+      open: value.open === true,
     };
-  } catch { return { language: "zh-CN", configId: null }; }
+  } catch { return null; }
 }
-// One choice shared by the notepad and the terminal selection popover.
-let sharedChoice: TranslateChoice | null = null;
-const choiceListeners = new Set<() => void>();
-const currentChoice = () => sharedChoice ??= loadTranslateChoice();
-const subscribeChoice = (listener: () => void) => { choiceListeners.add(listener); return () => { choiceListeners.delete(listener); }; };
-export function setTranslateChoice(choice: TranslateChoice) {
-  sharedChoice = choice;
-  try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(choice)); } catch { /* the choice stays in memory */ }
-  choiceListeners.forEach(listener => listener());
+export const loadNotepadChoice = (): NotepadTranslateChoice => readChoice(NOTEPAD_KEY) ?? { language: "zh-CN", configId: null, open: false };
+/** Until it has a choice of its own, the popover starts from the one both used to share. */
+export function loadSelectionChoice(): TranslateChoice {
+  const { language, configId } = readChoice(SELECTION_KEY) ?? loadNotepadChoice();
+  return { language, configId };
 }
-export const useTranslateChoice = (): TranslateChoice => useSyncExternalStore(subscribeChoice, currentChoice);
+
+function choiceStore<T extends TranslateChoice>(key: string, load: () => T) {
+  let value: T | null = null;
+  const listeners = new Set<() => void>();
+  const current = () => value ??= load();
+  const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+  const set = (change: Partial<T>) => {
+    value = { ...current(), ...change };
+    try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* the choice stays in memory */ }
+    listeners.forEach(listener => listener());
+  };
+  return { current, set, use: (): T => useSyncExternalStore(subscribe, current) };
+}
+const notepadChoice = choiceStore(NOTEPAD_KEY, loadNotepadChoice);
+const selectionChoice = choiceStore(SELECTION_KEY, loadSelectionChoice);
+export const setSelectionChoice = selectionChoice.set;
+export function setNotepadChoice(change: Partial<NotepadTranslateChoice>) {
+  // Store the popover's own choice first, or it would still start from the notepad's new one.
+  selectionChoice.set({});
+  notepadChoice.set(change);
+}
+export const useSelectionChoice = selectionChoice.use;
 
 export const overTranslateLimit = (source: string) => Array.from(source).length > TRANSLATE_MAX_CHARS;
 /** One request, never retried; every failure comes back as a localized sentence. */
@@ -92,13 +113,13 @@ let nextRequest = 0;
 
 /** Per-terminal translations; they survive terminal switches and closing the notepad, like drafts. */
 export function useNotepadTranslations() {
-  const choice = useTranslateChoice();
+  const choice = notepadChoice.use();
   const [translations, setTranslations] = useState<ReadonlyMap<string, NotepadTranslation>>(() => new Map());
   const update = useCallback((key: string, change: (current: NotepadTranslation) => NotepadTranslation) => setTranslations(current => {
-    const before = current.get(key) ?? CLOSED_TRANSLATION, after = change(before);
+    const before = current.get(key) ?? NO_TRANSLATION, after = change(before);
     return after === before ? current : new Map(current).set(key, after);
   }), []);
-  const toggle = useCallback((key: string) => update(key, current => ({ ...current, open: !current.open })), [update]);
+  const toggle = useCallback(() => setNotepadChoice({ open: !notepadChoice.current().open }), []);
   // The request itself cannot be recalled; a cancelled or replaced one is ignored when it returns.
   const cancel = useCallback((key: string) => update(key, current => ({ ...current, pending: undefined })), [update]);
   const run = useCallback(async (key: string, source: string, { language, configId }: TranslateChoice, force = false) => {
@@ -111,5 +132,5 @@ export function useNotepadTranslations() {
     const change: Partial<NotepadTranslation> = "text" in answer ? { result: { source, language, text: answer.text } } : answer;
     update(key, current => current.pending?.id === id ? { ...current, pending: undefined, ...change } : current);
   }, [update]);
-  return { choice, setChoice: setTranslateChoice, translations, toggle, cancel, run };
+  return { choice, setChoice: setNotepadChoice, translations, toggle, cancel, run };
 }
