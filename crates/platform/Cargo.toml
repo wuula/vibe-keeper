@@ -23,11 +23,11 @@ tempfile = "3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 hmac = "0.12"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSApplication", "NSBezierPath", "NSColor", "NSDockTile", "NSGraphics", "NSImage", "NSOpenPanel", "NSPanel", "NSResponder", "NSSavePanel", "NSWindow", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSApplication", "NSBezierPath", "NSColor", "NSDockTile", "NSGraphics", "NSImage", "NSOpenPanel", "NSPanel", "NSResponder", "NSSavePanel", "NSScreen", "NSWindow", "objc2-core-foundation"] }
 block2 = "0.6"
 dispatch2 = { version = "0.3.1", default-features = false, features = ["std", "block2", "objc2"] }
 objc2 = "0.6"
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSBundle", "NSError", "NSFileManager", "NSLocale", "NSObject", "NSString", "NSURL"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSError", "NSFileManager", "NSLocale", "NSNotification", "NSObject", "NSOperation", "NSString", "NSURL"] }
 objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 security-framework = "3.7"
 core-foundation = "0.10"

@@ -18,6 +18,10 @@ pub use continuation_files::{
 mod completion_dock;
 #[cfg(target_os = "macos")]
 pub use completion_dock::set_completion_dock_dot;
+#[cfg(target_os = "macos")]
+mod window_fit;
+#[cfg(target_os = "macos")]
+pub use window_fit::keep_maximized_windows_clear_of_dock;
 mod terminal_clipboard;
 pub use terminal_clipboard::{read_clipboard_text, write_clipboard_text};
 mod terminal_links;

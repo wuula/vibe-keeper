@@ -1419,6 +1419,8 @@ pub fn run() {
             vibe_platform::prewarm_project_directory_picker(current_locale());
             #[cfg(target_os = "macos")]
             workspace::install_save_as_menu(app.handle())?;
+            #[cfg(target_os = "macos")]
+            vibe_platform::keep_maximized_windows_clear_of_dock()?;
             Ok(())
         })
         .on_menu_event(|app, event| workspace::forward_menu_event(app, &event))
